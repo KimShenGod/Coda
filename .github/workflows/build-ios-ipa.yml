@@ -91,7 +91,7 @@ jobs:
             printf 'Custom build of Coda %s.\n' "$VERSION" > "$RUNNER_TEMP/notes.md"
           fi
           BUILD_NUMBER="$BUILD_NUMBER" \
-            Scripts/altstore-source.sh "$VERSION" "$IPA_PATH" "$RUNNER_TEMP/notes.md" \
+            bash Scripts/altstore-source.sh "$VERSION" "$IPA_PATH" "$RUNNER_TEMP/notes.md" \
             > dist/altstore.json
           cat dist/altstore.json
 
