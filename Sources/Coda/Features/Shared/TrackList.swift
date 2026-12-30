@@ -949,7 +949,7 @@ struct TrackListView: View {
     private var activeSelection: Binding<Set<Int>>? {
         if batch.isActive(for: batchOwner) {
             return Binding(get: { BatchCollectPresenter.shared.selectedIDs },
-                           set: { BatchCollectPresenter.shared.selectedIDs = $0 })
+                           set: { BatchCollectPresenter.shared.setSelection($0) })
         }
         return selection
     }

@@ -69,11 +69,11 @@ struct LikedSongsView: View {
             } else {
                 MusicLibraryHeader(title: String(localized: "我喜欢的音乐"), icon: "heart.fill",
                                    tracks: tracks, subtitle: provider?.name ?? String(localized: "全部平台"),
-                                   batchTracks: displayed,
                                    filter: $filter, sort: $sort,
                                    historySource: $selection, historyProviders: lists.map(\.provider),
                                    historyAll: (String(localized: "全部平台"), "heart.fill",
-                                                String(localized: "红心来源"), "likedSourceMenu")) {
+                                                String(localized: "红心来源"), "likedSourceMenu"),
+                                   batchTracks: displayed) {
                     if let single {
                         player.play(tracks: queue, source: .playlist(single.summary.id),
                                     context: .playlist(id: single.summary.id, name: single.summary.name))

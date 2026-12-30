@@ -40,6 +40,11 @@ final class BatchCollectPresenter: ObservableObject {
         else { selectedIDs.insert(id) }
     }
 
+    /// Lets a list view's selection binding write back a whole set.
+    func setSelection(_ ids: Set<Int>) {
+        selectedIDs = ids
+    }
+
     func toggleAll() {
         if allSelected {
             selectedIDs.removeAll()
