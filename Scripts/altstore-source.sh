@@ -50,8 +50,24 @@ MIN_OS="$(setting IPHONEOS_DEPLOYMENT_TARGET)"
 [ -n "$MIN_OS" ] || { echo "ERROR: no IPHONEOS_DEPLOYMENT_TARGET in $XCCONFIG" >&2; exit 1; }
 
 REPO="${GITHUB_REPOSITORY:-$REPO}"
-RELEASE_BASE="https://github.com/$REPO/releases/download/v$VERSION"
-ICON_URL="https://raw.githubusercontent.com/$REPO/main/docs/assets/icon.png"
+# Optional mirror prefix for GitHub asset URLs, e.g. CODA_GH_PROXY=https://gh-proxy.org/
+# Only wraps downloadURL / iconURL; website and release notes stay untouched.
+PROXY_PREFIX="${CODA_GH_PROXY:-}"
+if [ -n "$PROXY_PREFIX" ]; then
+  case "$PROXY_PREFIX" in
+    */) ;;
+    *) PROXY_PREFIX="$PROXY_PREFIX/" ;;
+  esac
+fi
+proxy_url() {
+  if [ -n "$PROXY_PREFIX" ]; then
+    printf '%s%s' "$PROXY_PREFIX" "$1"
+  else
+    printf '%s' "$1"
+  fi
+}
+RELEASE_BASE="$(proxy_url "https://github.com/$REPO/releases/download/v$VERSION")"
+ICON_URL="$(proxy_url "https://raw.githubusercontent.com/$REPO/main/docs/assets/icon.png")"
 TINT="#EC4949" # Theme.accent — Sources/Coda/DesignSystem/Theme.swift
 SIZE="$(wc -c < "$IPA" | tr -d '[:space:]')"
 DATE="$(date -u +%Y-%m-%d)"

@@ -1,6 +1,8 @@
 name: Build iOS IPA (manual)
 
-# Manual one-click unsigned iOS IPA build for sideloading with SideInstaller.
+# Manual one-click unsigned iOS IPA + AltStore source build for sideloading.
+# Publishes IPA and altstore.json to this fork's release so
+# .../releases/latest/download/altstore.json works as a private source.
 # Keep the pinned Xcode from ci.yml / release.yml: other Xcode versions have
 # caused regressions (e.g. the Explore page crash on iOS with Xcode 26.5).
 
@@ -14,9 +16,13 @@ on:
           - Release
           - Debug
         default: Release
+      publish_release:
+        description: Publish IPA + altstore.json as a GitHub release
+        type: boolean
+        default: true
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: ios-ipa-${{ github.ref }}
@@ -25,6 +31,9 @@ concurrency:
 env:
   DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
   CONFIGURATION: ${{ inputs.configuration }}
+  # Domestic mirror for the IPA / icon URLs inside altstore.json.
+  # Set to empty string to emit direct github.com URLs instead.
+  CODA_GH_PROXY: https://gh-proxy.org/
 
 jobs:
   build-ios-ipa:
@@ -32,11 +41,21 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Check pinned Xcode
         run: |
           [ -d "$DEVELOPER_DIR" ] || { echo "Pinned Xcode not on this runner: $DEVELOPER_DIR" >&2; exit 1; }
           xcodebuild -version
+
+      - name: Derive version and build number
+        run: |
+          VERSION="$(awk -F'[[:space:]=]+' '$1 == "MARKETING_VERSION" { print $2; exit }' 'Sources/iOS&iPadOS/Config/Shared.xcconfig')"
+          BUILD_NUMBER=$((100 + $(git rev-list --count HEAD)))
+          [ -n "$VERSION" ] || { echo "Missing MARKETING_VERSION" >&2; exit 1; }
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
 
       - name: Build unsigned iOS app
         run: |
@@ -44,6 +63,7 @@ jobs:
             -configuration "$CONFIGURATION" -destination 'generic/platform=iOS' \
             -derivedDataPath "$RUNNER_TEMP/ios-dd" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
             build
 
       - name: Package IPA
@@ -52,12 +72,42 @@ jobs:
           [ -d "$APP" ] || { echo "Missing built app: $APP" >&2; exit 1; }
           mkdir -p "$RUNNER_TEMP/payload/Payload" dist
           cp -R "$APP" "$RUNNER_TEMP/payload/Payload/"
-          (cd "$RUNNER_TEMP/payload" && zip -qry "$GITHUB_WORKSPACE/dist/Coda-iOS-custom.ipa" Payload)
+          IPA_PATH="dist/Coda-iOS-$VERSION.ipa"
+          (cd "$RUNNER_TEMP/payload" && zip -qry "$GITHUB_WORKSPACE/$IPA_PATH" Payload)
+          echo "IPA_PATH=$IPA_PATH" >> "$GITHUB_ENV"
           ls -lh dist/
 
-      - name: Upload IPA artifact
+      - name: Generate AltStore source
+        run: |
+          if ! Scripts/release-notes.sh "$VERSION" > "$RUNNER_TEMP/notes.md" 2>/dev/null; then
+            printf 'Custom build of Coda %s.\n' "$VERSION" > "$RUNNER_TEMP/notes.md"
+          fi
+          BUILD_NUMBER="$BUILD_NUMBER" \
+            Scripts/altstore-source.sh "$VERSION" "$IPA_PATH" "$RUNNER_TEMP/notes.md" \
+            > dist/altstore.json
+          cat dist/altstore.json
+
+      - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
           name: Coda-iOS-custom
-          path: dist/Coda-iOS-custom.ipa
+          path: |
+            dist/*.ipa
+            dist/altstore.json
           if-no-files-found: error
+
+      - name: Publish release
+        if: inputs.publish_release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v$VERSION"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release delete "$TAG" --yes
+          fi
+          git tag -f "$TAG" HEAD
+          git push origin "refs/tags/$TAG" --force
+          gh release create "$TAG" \
+            --title "Coda $VERSION (custom)" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            "$IPA_PATH" dist/altstore.json
