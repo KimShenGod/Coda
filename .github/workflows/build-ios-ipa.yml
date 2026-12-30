@@ -103,9 +103,8 @@ jobs:
 
       - name: Generate AltStore source
         run: |
-          if ! Scripts/release-notes.sh "$VERSION" > "$RUNNER_TEMP/notes.md" 2>/dev/null; then
-            printf 'Custom build of Coda %s.\n' "$VERSION" > "$RUNNER_TEMP/notes.md"
-          fi
+          bash Scripts/custom-release-notes.sh "$VERSION" > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
           BUILD_NUMBER="$BUILD_NUMBER" \
             bash Scripts/altstore-source.sh "$VERSION" "$IPA_PATH" "$RUNNER_TEMP/notes.md" \
             > dist/altstore.json

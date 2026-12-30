@@ -3,6 +3,26 @@
 每个版本必须在此记录变更；发布流程会提取对应版本的段落，作为 GitHub Release
 正文并渲染进 Sparkle appcast 的更新说明。段落格式：`## <版本号> - <日期>`，条目必须写成单行。
 
+## 0.1.8 - 2026-12-30
+
+### 新增
+
+- 播放页右上角「···」菜单新增「添加到歌单…」，点击弹出歌单选择列表，可直接收藏当前歌曲。
+- 新增跨平台「本地自建歌单」（类 LX Music 自定义歌单）：可把不同音乐平台的歌曲混入同一个歌单，按各自来源播放，不再受「平台没有该版本」限制；支持在播放页「添加到歌单…」或歌曲右键「收藏…」中新建/添加，侧栏与音乐库页可查看，支持播放全部、歌单内搜索、排序、重命名、删除与单曲移除。本地歌单仅保存在本机，不跨设备同步。
+- 新增手动构建 iOS IPA 工作流 `.github/workflows/build-ios-ipa.yml`：可选 Release/Debug 与 runner，自动发布带 `altstore.json` 的自定义 Release，便于在 SideInstaller 中通过自己的源安装和更新。
+- AltStore 源脚本 `Scripts/altstore-source.sh` 支持 `CODA_GH_PROXY` 环境变量，可给 IPA 与图标 URL 加 gh-proxy 国内镜像前缀。
+- 新增 `Scripts/custom-release-notes.sh`：发布说明优先取本文件对应版本段落，缺失时自动汇总本仓库提交记录，确保每个版本都有变更说明。
+
+### 改进
+
+- 构建工作流默认改用 `macos-26-intel` 以规避 arm64 runner 排队分配失败，沿用锁定的 Xcode 26.3。
+- 构建超时放宽至 90 分钟，并加入 `actions/cache@v4` 缓存 Xcode DerivedData 以减少冷构建耗时。
+
+### 修复
+
+- 修复 `NowPlayingTrackMoreMenu` 调用实参顺序导致的 Swift 编译错误。
+- 修复 `Scripts/altstore-source.sh` 在 macOS runner 上因 Git 可执行位缺失导致的 `Permission denied`。
+
 ## 0.1.7 - 2026-12-14
 
 ### 新增
