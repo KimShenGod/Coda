@@ -1513,8 +1513,8 @@ private struct NowPlayingTrackInfoRow: View {
                     HStack {
                         favoriteButton(for: track)
                         Spacer()
-                        NowPlayingTrackMoreMenu(track: track, onOpenDestination: onOpenDestination,
-                                                onAddToPlaylist: { showAddToPlaylist = true })
+                        NowPlayingTrackMoreMenu(track: track, onAddToPlaylist: { showAddToPlaylist = true },
+                                                onOpenDestination: onOpenDestination)
                     }
                 }
             } else {
@@ -1527,8 +1527,8 @@ private struct NowPlayingTrackInfoRow: View {
                     if let track = player.currentTrack {
                         favoriteButton(for: track)
                         if !movesMoreToDeviceRow || showsMoreBesideFavorite {
-                            NowPlayingTrackMoreMenu(track: track, onOpenDestination: onOpenDestination,
-                                                    onAddToPlaylist: { showAddToPlaylist = true })
+                            NowPlayingTrackMoreMenu(track: track, onAddToPlaylist: { showAddToPlaylist = true },
+                                                    onOpenDestination: onOpenDestination)
                         }
                     }
                 }
