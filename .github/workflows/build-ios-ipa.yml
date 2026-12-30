@@ -65,6 +65,22 @@ jobs:
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
 
+      # Hosted runners are ephemeral: every run starts from a clean VM.
+      # Restoring DerivedData lets xcodebuild reuse compiled objects/modules
+      # and only recompile changed sources instead of doing a full cold build.
+      # Deliberately exclude source hashes from the key so incremental builds
+      # can reuse the previous run's DerivedData after a code change.
+      - name: Cache Xcode DerivedData
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/ios-dd/Build/Intermediates.noindex
+            ${{ runner.temp }}/ios-dd/Build/ModuleCache.noindex
+            ${{ runner.temp }}/ios-dd/SourcePackages
+          key: ios-dd-${{ inputs.runner }}-${{ env.CONFIGURATION }}-xcode26.3-${{ hashFiles('Package.resolved') }}
+          restore-keys: |
+            ios-dd-${{ inputs.runner }}-${{ env.CONFIGURATION }}-xcode26.3-
+
       - name: Build unsigned iOS app
         run: |
           xcodebuild -workspace ios/CodaIOS.xcworkspace -scheme CodaIOS \
