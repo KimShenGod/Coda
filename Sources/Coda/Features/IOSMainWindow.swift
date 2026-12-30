@@ -1074,21 +1074,45 @@ public struct IOSMainWindow: View {
 
     @ViewBuilder
     private var tabInterface: some View {
-        Group {
-            #if compiler(>=6.2)
-            if #available(iOS 26.0, *) {
-                iOS26TabInterface
-            } else {
+        if settings.fusedBottomBarEnabled {
+            fusedTabInterface
+        } else {
+            Group {
+                #if compiler(>=6.2)
+                if #available(iOS 26.0, *) {
+                    iOS26TabInterface
+                } else {
+                    customTabInterface
+                }
+                #else
                 customTabInterface
+                #endif
             }
-            #else
-            customTabInterface
-            #endif
+            .modifier(MiniPlayerAccessoryModifier(
+                transitionNamespace: nowPlayingTransition,
+                isEnabled: !isPhoneLandscape
+            ))
         }
-        .modifier(MiniPlayerAccessoryModifier(
-            transitionNamespace: nowPlayingTransition,
-            isEnabled: !isPhoneLandscape
-        ))
+    }
+
+    /// A single bottom chrome holding the mini player and tab items, so
+    /// scrolling artwork cannot show through a gap between two separate glass
+    /// layers. Turning the setting off restores the system TabView + accessory.
+    @ViewBuilder
+    private var fusedTabInterface: some View {
+        if isPhoneLandscape {
+            customTabInterface
+        } else {
+            ZStack(alignment: .bottom) {
+                customTabInterface
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        Color.clear.frame(height: Theme.Layout.FloatingChrome.fullChromeClearance)
+                    }
+                FusedBottomBar(selection: tabSelection,
+                               onReselect: popToRoot,
+                               transitionNamespace: nowPlayingTransition)
+            }
+        }
     }
 
     #if compiler(>=6.2)
@@ -1151,7 +1175,7 @@ public struct IOSMainWindow: View {
             // Changes made under Cover Flow's own row push follow at once.
             .onChange(of: selectedTab) { pagerTab = $0 }
 
-            if !isPhoneLandscape {
+            if !isPhoneLandscape && !settings.fusedBottomBarEnabled {
                 GlassTabBar(items: IOSTab.barItems, selection: tabSelection, onReselect: popToRoot)
                     .frame(height: Theme.Layout.FloatingChrome.tabBarHeight)
                     .padding(.horizontal, Theme.Layout.FloatingChrome.horizontalMargin)
@@ -1873,23 +1897,10 @@ private struct IOSMiniPlayerAccessory: View {
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
     let transitionNamespace: Namespace.ID
     @ObservedObject private var ink = TabBarInk.shared
-    @ObservedObject private var settings = SettingsManager.shared
 
     var body: some View {
         IOSMiniPlayerBar(presentation: presentation, ink: ink.color)
             .nowPlayingTransitionSource(in: transitionNamespace)
-            .background(alignment: .bottom) {
-                // The system tab bar and bottom accessory are separate glass
-                // layers; a short backdrop across the seam stops scrolling
-                // covers from showing through between the two bars.
-                if settings.fusedBottomBarEnabled && presentation == .bottomAccessory {
-                    Rectangle()
-                        .fill(.regularMaterial)
-                        .frame(height: 16)
-                        .offset(y: 16)
-                        .allowsHitTesting(false)
-                }
-            }
     }
 
     private var presentation: IOSMiniPlayerBar.Presentation {
@@ -1919,6 +1930,43 @@ extension View {
             // CoverZoomMotion), so it needs the mini player's frame.
             modifier(NowPlayingZoomSourceReporter(cornerRadius: Theme.Layout.iPadChromeCornerRadius))
         }
+    }
+}
+
+/// One continuous bottom surface holding the mini player and the tab items.
+/// iOS 26's system tab bar and bottom accessory are two separate floating glass
+/// layers with a visible gap; this replaces both with a single material-backed
+/// bar when the fusion setting is on.
+private struct FusedBottomBar: View {
+    @EnvironmentObject private var player: PlayerService
+    @ObservedObject private var ink = TabBarInk.shared
+    let selection: Binding<IOSTab>
+    let onReselect: (IOSTab) -> Void
+    let transitionNamespace: Namespace.ID
+
+    var body: some View {
+        GeometryReader { proxy in
+            VStack(spacing: 0) {
+                if player.currentTrack != nil {
+                    IOSMiniPlayerBar(presentation: .bottomAccessory, ink: ink.color)
+                        .nowPlayingTransitionSource(in: transitionNamespace)
+                        .frame(height: Theme.Layout.FloatingChrome.miniPlayerHeight)
+                        .padding(.horizontal, 8)
+                    Rectangle()
+                        .fill(.primary.opacity(0.08))
+                        .frame(height: 0.5)
+                }
+                GlassTabBar(items: IOSTab.barItems,
+                            selection: selection,
+                            onReselect: onReselect,
+                            drawsSurface: false)
+                    .frame(height: Theme.Layout.FloatingChrome.tabBarHeight)
+            }
+            .padding(.bottom, proxy.safeAreaInsets.bottom)
+            .background(.regularMaterial, ignoresSafeAreaEdges: .bottom)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        }
+        .ignoresSafeArea(edges: .bottom)
     }
 }
 

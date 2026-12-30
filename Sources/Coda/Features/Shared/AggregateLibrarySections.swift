@@ -141,7 +141,7 @@ private struct LocalPlaylistListRow: View {
 
     var body: some View {
         HStack(spacing: Theme.Spacing.component) {
-            LocalPlaylistArtwork(size: 48, iconSize: 20, cornerRadius: 8)
+            LocalPlaylistArtwork(tracks: playlist.tracks, size: 48, iconSize: 20, cornerRadius: 8)
             VStack(alignment: .leading, spacing: 3) {
                 Text(playlist.name)
                     .font(Theme.Typography.body.weight(.medium))
@@ -336,7 +336,8 @@ struct AggregateLibrarySections: View {
 
     private func localCard(_ playlist: LocalPlaylist, compact: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.small) {
-            LocalPlaylistArtwork(size: flexibleWidth ? nil : Theme.Layout.cardSize,
+            LocalPlaylistArtwork(tracks: playlist.tracks,
+                                 size: flexibleWidth ? nil : Theme.Layout.cardSize,
                                  iconSize: compact ? 30 : 56,
                                  cornerRadius: Theme.Radius.cover)
                 .overlay(alignment: .topLeading) {
@@ -351,7 +352,10 @@ struct AggregateLibrarySections: View {
                 .font(Theme.Typography.body.weight(.medium))
                 .foregroundStyle(.primary)
                 .lineLimit(2, reservesSpace: true)
+                .fixedSize(horizontal: false, vertical: true)
+                .multilineTextAlignment(.leading)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
 

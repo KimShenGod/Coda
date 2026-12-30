@@ -143,14 +143,53 @@ final class LocalPlaylistStore: ObservableObject {
     }
 }
 
-/// Distinct artwork for cross-platform local playlists; avoids any cover lookup
-/// against a platform for a negative ID.
+/// Artwork for cross-platform local playlists: a 2x2 mosaic of up to four
+/// distinct song covers, falling back to the accent placeholder when empty.
+/// Never looks up a platform playlist cover for a negative local ID.
 struct LocalPlaylistArtwork: View {
+    var tracks: [Track] = []
     var size: CGFloat? = 48
     var iconSize: CGFloat? = nil
     var cornerRadius: CGFloat = 9
 
+    private var coverURLs: [URL] {
+        var seen = Set<String>()
+        return Array(tracks.lazy.compactMap(\.album.picUrl)
+            .filter { !$0.isEmpty && seen.insert($0).inserted }
+            .compactMap { $0.resizedImageURL(256) }
+            .prefix(4))
+    }
+
     var body: some View {
+        let urls = coverURLs
+        Group {
+            if urls.isEmpty {
+                placeholder
+            } else if urls.count == 1 {
+                tile(urls[0])
+            } else {
+                VStack(spacing: 0) {
+                    HStack(spacing: 0) {
+                        tile(urls[0])
+                        tile(urls[1])
+                    }
+                    HStack(spacing: 0) {
+                        tile(urls.count > 2 ? urls[2] : urls[0])
+                        tile(urls.count > 3 ? urls[3] : urls[1])
+                    }
+                }
+            }
+        }
+        .modifier(LocalArtworkSizing(size: size))
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+    }
+
+    private func tile(_ url: URL?) -> some View {
+        CachedAsyncImage(url: url, animated: false) { placeholder }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var placeholder: some View {
         ZStack {
             LinearGradient(colors: [Theme.accent.opacity(0.9), Theme.accent.opacity(0.45)],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -158,9 +197,6 @@ struct LocalPlaylistArtwork: View {
                 .font(.system(size: iconSize ?? (size ?? 48) * 0.42, weight: .semibold))
                 .foregroundStyle(.white)
         }
-        .aspectRatio(1, contentMode: .fit)
-        .modifier(LocalArtworkSizing(size: size))
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
     }
 }
 
@@ -171,7 +207,11 @@ private struct LocalArtworkSizing: ViewModifier {
         if let size {
             content.frame(width: size, height: size)
         } else {
-            content.frame(maxWidth: .infinity)
+            // Match CoverCardBody's flexible width: a square filling the grid
+            // column so compact 3-column cards align with platform cards.
+            Color.clear
+                .aspectRatio(1, contentMode: .fit)
+                .overlay { content }
         }
     }
 }

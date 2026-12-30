@@ -204,7 +204,7 @@ struct AddToPlaylistContent: View {
             ToastCenter.shared.show(added ? "已添加到「\(playlist.name)」" : "已从「\(playlist.name)」中移除")
         } label: {
             row(name: playlist.name, detail: "\(playlist.tracks.count) 首 · 跨平台", contains: contains) {
-                LocalPlaylistArtwork(size: 48, cornerRadius: 9)
+                LocalPlaylistArtwork(tracks: playlist.tracks, size: 48, cornerRadius: 9)
             }
         }
         .accessibilityValue(contains ? "已包含这首歌" : "未收藏")

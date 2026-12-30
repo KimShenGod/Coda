@@ -217,7 +217,7 @@ private struct GeneralSettingsPage: View {
                 toggle("允许与其他应用同时播放", detail: "锁屏、控制中心与车载将不显示播放的歌曲", isOn: $settings.mixWithOtherApps)
                 if UIDevice.current.userInterfaceIdiom == .phone {
                     toggle("摇一摇切换横竖屏", detail: "开启系统竖排方向锁定时也可切换", isOn: $settings.shakeToRotate)
-                    toggle("融合底部播放条与菜单栏", detail: "填满播放条与菜单栏之间的空隙，避免滚动内容从缝隙透出", isOn: $settings.fusedBottomBarEnabled)
+                    toggle("融合底部播放条与菜单栏", detail: "把播放条与菜单栏合成一个贴底栏；关闭则恢复系统原生分离底栏", isOn: $settings.fusedBottomBarEnabled)
                 }
                 lyricsFontSizeRow
             }

@@ -76,6 +76,8 @@ struct GlassTabBar: View {
     let items: [Item]
     @Binding var selection: IOSTab
     var onReselect: (IOSTab) -> Void = { _ in }
+    /// Off when the bar is hosted inside a single fused bottom chrome.
+    var drawsSurface = true
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -123,7 +125,7 @@ struct GlassTabBar: View {
         .frame(height: contentHeight)
         .padding(innerInset)
         .blocksTouchPassThrough(in: Capsule())
-        .modifier(LegacyTabSurface())
+        .modifier(LegacyTabSurface(enabled: drawsSurface))
     }
 
     private func itemLabel(_ item: GlassTabBar.Item) -> some View {
@@ -212,8 +214,14 @@ struct TabSelectionPill: View {
 
 /// Shared floating glass material for the tab capsule.
 struct LegacyTabSurface: ViewModifier {
+    var enabled = true
+    @ViewBuilder
     func body(content: Content) -> some View {
-        content.modifier(FloatingGlassSurface(shape: Capsule(), interactive: true))
+        if enabled {
+            content.modifier(FloatingGlassSurface(shape: Capsule(), interactive: true))
+        } else {
+            content
+        }
     }
 }
 

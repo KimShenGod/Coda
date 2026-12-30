@@ -418,7 +418,7 @@ struct SidebarView: View {
                    highlight: selectionHighlight) {
             selection = .playlist(playlist.id)
         } icon: {
-            LocalPlaylistArtwork(size: 24, cornerRadius: 6)
+            LocalPlaylistArtwork(tracks: playlist.tracks, size: 24, cornerRadius: 6)
         }
         .contextMenu {
             Button("播放") {
