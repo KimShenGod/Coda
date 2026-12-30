@@ -1513,7 +1513,8 @@ private struct NowPlayingTrackInfoRow: View {
                     HStack {
                         favoriteButton(for: track)
                         Spacer()
-                        NowPlayingTrackMoreMenu(track: track, onOpenDestination: onOpenDestination)
+                        NowPlayingTrackMoreMenu(track: track, onOpenDestination: onOpenDestination,
+                                                onAddToPlaylist: { showAddToPlaylist = true })
                     }
                 }
             } else {
@@ -1526,7 +1527,8 @@ private struct NowPlayingTrackInfoRow: View {
                     if let track = player.currentTrack {
                         favoriteButton(for: track)
                         if !movesMoreToDeviceRow || showsMoreBesideFavorite {
-                            NowPlayingTrackMoreMenu(track: track, onOpenDestination: onOpenDestination)
+                            NowPlayingTrackMoreMenu(track: track, onOpenDestination: onOpenDestination,
+                                                    onAddToPlaylist: { showAddToPlaylist = true })
                         }
                     }
                 }
@@ -1674,12 +1676,31 @@ struct NowPlayingTrackMoreMenu: View {
         }
     }
 
+    /// 「添加到歌单…」opens the caller's playlist picker. It is presented by
+    /// the now-playing view itself so it stays above the full-screen player.
+    @ViewBuilder
+    private var addToPlaylistAction: some View {
+        if let onAddToPlaylist {
+            Button {
+                #if os(macOS)
+                showsMorePopover = false
+                #endif
+                // Let the context menu finish dismissing before presenting the sheet.
+                DispatchQueue.main.async { onAddToPlaylist() }
+            } label: {
+                Label("添加到歌单…", systemImage: "music.note.list")
+            }
+            Divider()
+        }
+    }
+
     @ViewBuilder
     private var portraitMenuContents: some View {
         if showsPlaybackControls {
             playbackControls
             Divider()
         }
+        addToPlaylistAction
         LyricsSourceMenu()
         if showsLyricsAdjustment {
             lyricsTimingControls
@@ -1713,6 +1734,7 @@ struct NowPlayingTrackMoreMenu: View {
             playbackControls
             Divider()
         }
+        addToPlaylistAction
         Button {
             Platform.copyToPasteboard(string: track.musicShareURL?.absoluteString ?? "")
             ToastCenter.shared.show(String(localized: "链接已复制"))
