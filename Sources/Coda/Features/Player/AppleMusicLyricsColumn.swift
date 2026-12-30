@@ -52,6 +52,7 @@ struct AppleMusicLyricsColumn: View {
     /// (and diff every row) on unrelated updates such as volume or buffering.
     private var player: PlayerService { .shared }
     @ObservedObject private var cursor = PlayerService.shared.lyricsCursor
+    @ObservedObject private var settings = SettingsManager.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.nowPlayingLyricsPresented) private var isPresented
     #if os(iOS)
@@ -110,7 +111,11 @@ struct AppleMusicLyricsColumn: View {
 
     private func primaryFontSize(width: CGFloat) -> CGFloat {
         // Whole points: a live resize must not retypeset every row each frame.
-        min(48, max(36, 36 + (width - 600) * 0.035)).rounded()
+        // Default 36pt keeps the original wide-screen adaptive sizing; the
+        // user's font-size preference scales it uniformly on every device.
+        let adaptive = min(48, max(36, 36 + (width - 600) * 0.035))
+        let scale = settings.lyricsFontSize / SettingsManager.defaultLyricsFontSize
+        return min(72, max(18, adaptive * scale)).rounded()
     }
 
     var body: some View {

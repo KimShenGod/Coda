@@ -132,7 +132,7 @@ struct PlaylistDetailView: View {
     }
 
     var body: some View {
-        if playlistID < 0 {
+        if LocalPlaylistStore.isLocalID(playlistID) {
             LocalPlaylistDetailView(playlistID: playlistID, onDeleted: onDeleted)
         } else {
             ScrollViewReader { proxy in

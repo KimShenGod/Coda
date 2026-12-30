@@ -2,10 +2,11 @@ import Foundation
 import SwiftUI
 
 /// A user-created playlist that mixes songs from any enabled platform.
-/// IDs are negative so they never collide with platform playlist IDs and can
-/// reuse the existing `SidebarItem.playlist(Int)` / `PlaySource.playlist(Int)` routes.
+/// IDs live in a reserved negative range far below the platform catalog's
+/// SHA256-derived IDs, so they can reuse the existing
+/// `SidebarItem.playlist(Int)` / `PlaySource.playlist(Int)` routes safely.
 struct LocalPlaylist: Codable, Identifiable, Hashable {
-    let id: Int
+    var id: Int
     var name: String
     var tracks: [Track]
 
@@ -31,6 +32,13 @@ private struct LocalTrackKey: Hashable {
 final class LocalPlaylistStore: ObservableObject {
     static let shared = LocalPlaylistStore()
 
+    /// Platform catalog IDs are 7-byte SHA256 hashes negated (magnitude < 2^56).
+    /// Anything at or below this floor is reserved for local playlists and can
+    /// never collide with a plugin/platform playlist ID.
+    nonisolated static let reservedIDFloor = -9_000_000_000_000_000_000
+
+    nonisolated static func isLocalID(_ id: Int) -> Bool { id <= reservedIDFloor }
+
     @Published private(set) var playlists: [LocalPlaylist] = []
     private let fileURL: URL
 
@@ -40,7 +48,7 @@ final class LocalPlaylistStore: ObservableObject {
     }
 
     func playlist(id: Int) -> LocalPlaylist? {
-        guard id < 0 else { return nil }
+        guard Self.isLocalID(id) else { return nil }
         return playlists.first { $0.id == id }
     }
 
@@ -51,7 +59,7 @@ final class LocalPlaylistStore: ObservableObject {
     @discardableResult
     func create(name: String, tracks: [Track] = []) -> LocalPlaylist {
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let nextID = min(-1, (playlists.map(\.id).min() ?? 0) - 1)
+        let nextID = min(Self.reservedIDFloor, (playlists.map(\.id).min() ?? Self.reservedIDFloor + 1) - 1)
         let item = LocalPlaylist(id: nextID,
                                  name: clean.isEmpty ? String(localized: "自建歌单") : clean,
                                  tracks: tracks)
@@ -104,7 +112,23 @@ final class LocalPlaylistStore: ObservableObject {
     private func load() {
         guard let data = try? Data(contentsOf: fileURL),
               let decoded = try? JSONDecoder().decode([LocalPlaylist].self, from: data) else { return }
-        playlists = decoded.filter { $0.id < 0 }
+        // Move 0.1.8's -1/-2 IDs into the reserved range on first launch so
+        // they cannot collide with plugin playlists that also use negative IDs.
+        var nextID = min(Self.reservedIDFloor,
+                         (decoded.filter { Self.isLocalID($0.id) }.map(\.id).min() ?? Self.reservedIDFloor + 1) - 1)
+        var migrated = false
+        var items: [LocalPlaylist] = []
+        for item in decoded where item.id < 0 {
+            var migratedItem = item
+            if !Self.isLocalID(item.id) {
+                migratedItem.id = nextID
+                nextID -= 1
+                migrated = true
+            }
+            items.append(migratedItem)
+        }
+        playlists = items
+        if migrated { save() }
     }
 
     private func save() {

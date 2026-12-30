@@ -240,7 +240,9 @@ final class SettingsManager: ObservableObject {
         static let keepNowPlayingAwake = "settings.keepNowPlayingAwake"
         static let mixWithOtherApps = "settings.mixWithOtherApps"
         static let shakeToRotate = "settings.shakeToRotate"
+        static let fusedBottomBar = "settings.fusedBottomBar"
         #endif
+        static let lyricsFontSize = "settings.lyricsFontSize"
         static let desktopLyricsCentered = "settings.desktopLyricsCentered"
         static let wideCoverFlowEnabled = "settings.wideCoverFlowEnabled"
         static let mainWindowAmbientBackground = "settings.showMainWindowAmbientBackground"
@@ -471,7 +473,27 @@ final class SettingsManager: ObservableObject {
     @Published var shakeToRotate: Bool {
         didSet { RunLog.setting("摇一摇切换横竖屏", oldValue, shakeToRotate); UserDefaults.standard.set(shakeToRotate, forKey: Keys.shakeToRotate) }
     }
+
+    /// Fill the gap between the mini player and the tab bar so scrolling
+    /// content does not peek through between the two bars.
+    @Published var fusedBottomBarEnabled: Bool {
+        didSet { RunLog.setting("融合底部播放条", oldValue, fusedBottomBarEnabled); UserDefaults.standard.set(fusedBottomBarEnabled, forKey: Keys.fusedBottomBar) }
+    }
     #endif
+
+    /// Base font size in points for the now-playing lyrics column.
+    @Published var lyricsFontSize: CGFloat {
+        didSet {
+            let clamped = min(max(lyricsFontSize, Self.lyricsFontSizeRange.lowerBound),
+                              Self.lyricsFontSizeRange.upperBound)
+            if clamped != lyricsFontSize { lyricsFontSize = clamped; return }
+            RunLog.setting("歌词字号", oldValue, lyricsFontSize)
+            UserDefaults.standard.set(Double(lyricsFontSize), forKey: Keys.lyricsFontSize)
+        }
+    }
+
+    static let lyricsFontSizeRange: ClosedRange<CGFloat> = 20...48
+    static let defaultLyricsFontSize: CGFloat = 36
 
     /// Lock the desktop-lyrics capsule to the horizontal centre of the screen
     /// instead of the free-drag position (#48).
@@ -552,7 +574,12 @@ final class SettingsManager: ObservableObject {
         mixWithOtherApps = defaults.bool(forKey: Keys.mixWithOtherApps)
         motionCoverEnabled = defaults.bool(forKey: Keys.motionCover)
         shakeToRotate = defaults.bool(forKey: Keys.shakeToRotate)
+        fusedBottomBarEnabled = defaults.object(forKey: Keys.fusedBottomBar) as? Bool ?? true
         #endif
+        let storedLyricsFontSize = defaults.object(forKey: Keys.lyricsFontSize) as? Double
+            ?? Double(Self.defaultLyricsFontSize)
+        lyricsFontSize = min(max(CGFloat(storedLyricsFontSize), Self.lyricsFontSizeRange.lowerBound),
+                             Self.lyricsFontSizeRange.upperBound)
         desktopLyricsCentered = defaults.object(forKey: Keys.desktopLyricsCentered) as? Bool ?? false
         wideCoverFlowEnabled = defaults.object(forKey: Keys.wideCoverFlowEnabled) as? Bool ?? true
         defaults.set(false, forKey: Keys.mainWindowAmbientBackground)

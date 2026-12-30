@@ -57,12 +57,118 @@ enum LibraryPlaylistLayout: String, CaseIterable, Identifiable {
     }
 }
 
+/// How tightly the library packs playlist cards; independent of the grouping above.
+enum LibraryPlaylistDensity: String, CaseIterable, Identifiable {
+    case regular
+    case compact
+    case list
+
+    static let storageKey = "libraryPlaylistDensity"
+
+    var id: String { rawValue }
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .regular: "大卡片（2 列）"
+        case .compact: "小卡片（3 列）"
+        case .list: "列表"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .regular: "square.grid.2x2"
+        case .compact: "square.grid.3x3"
+        case .list: "list.bullet"
+        }
+    }
+
+    var compactColumns: Int { self == .compact ? 3 : 2 }
+    var gridMinWidth: CGFloat { self == .compact ? 112 : Theme.Layout.cardSize }
+}
+
+/// Wraps playlist cells in a grid at the chosen density, or a single-column list.
+struct LibraryDensityContainer<Content: View>: View {
+    let density: LibraryPlaylistDensity
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        switch density {
+        case .list:
+            VStack(alignment: .leading, spacing: 1) { content() }
+        case .compact, .regular:
+            CardGrid(minWidth: density.gridMinWidth,
+                     compactColumnCount: density.compactColumns) { content() }
+        }
+    }
+}
+
+/// One dense row used when the library is in list mode.
+struct PlaylistListRow: View {
+    let playlist: PlaylistSummary
+    var provider: MusicProvider? = nil
+
+    var body: some View {
+        HStack(spacing: Theme.Spacing.component) {
+            PlaylistArtwork(playlist: playlist, pixelSize: 120, animated: false)
+                .frame(width: 48, height: 48)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(playlist.name)
+                    .font(Theme.Typography.body.weight(.medium))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                HStack(spacing: 6) {
+                    if let provider { CoverPlatformMarks(providers: [provider]) }
+                    Text("\(playlist.trackCount) 首")
+                        .font(Theme.Typography.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.tertiary)
+        }
+        .padding(.horizontal, Theme.Spacing.component)
+        .padding(.vertical, Theme.Spacing.small)
+        .contentShape(Rectangle())
+    }
+}
+
+private struct LocalPlaylistListRow: View {
+    let playlist: LocalPlaylist
+
+    var body: some View {
+        HStack(spacing: Theme.Spacing.component) {
+            LocalPlaylistArtwork(size: 48, iconSize: 20, cornerRadius: 8)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(playlist.name)
+                    .font(Theme.Typography.body.weight(.medium))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Text("自建歌单 · \(playlist.tracks.count) 首")
+                    .font(Theme.Typography.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.tertiary)
+        }
+        .padding(.horizontal, Theme.Spacing.component)
+        .padding(.vertical, Theme.Spacing.small)
+        .contentShape(Rectangle())
+    }
+}
+
 /// Every playlist of one platform, as a grid.
 struct PlatformPlaylistsView: View {
     let provider: MusicProvider
     @EnvironmentObject private var account: AccountStore
     @ObservedObject private var mode = AggregateMode.shared
     @AppStorage(LibraryPlaylistOrder.storageKey) private var storedOrder = ""
+    @AppStorage(LibraryPlaylistDensity.storageKey) private var density = LibraryPlaylistDensity.regular
 
     var body: some View {
         let likedID = provider == account.provider ? account.likedSongsPlaylist?.id : nil
@@ -80,11 +186,15 @@ struct PlatformPlaylistsView: View {
                     EmptyStateView(icon: "music.note.list", title: "暂无歌单")
                         .frame(maxWidth: .infinity, minHeight: 300)
                 } else {
-                    CardGrid {
+                    LibraryDensityContainer(density: density) {
                         ForEach(playlists) { playlist in
                             NavigationLink(value: Destination.playlist(playlist.id)) {
-                                PlaylistCoverCard(playlist: playlist, badge: provider,
-                                                  badgeLabel: String(localized: "\(playlist.trackCount) 首"))
+                                if density == .list {
+                                    PlaylistListRow(playlist: playlist, provider: provider)
+                                } else {
+                                    PlaylistCoverCard(playlist: playlist, badge: provider,
+                                                      badgeLabel: String(localized: "\(playlist.trackCount) 首"))
+                                }
                             }
                             .buttonStyle(.interactiveCard)
                         }
@@ -124,6 +234,7 @@ struct AggregateLibrarySections: View {
     var insetsHeaders = true
     @AppStorage(LibraryPlaylistOrder.storageKey) private var storedOrder = ""
     @AppStorage(LibraryPlaylistLayout.storageKey) private var layout = LibraryPlaylistLayout.merged
+    @AppStorage(LibraryPlaylistDensity.storageKey) private var density = LibraryPlaylistDensity.regular
     @State private var isReordering = false
     @State private var renaming: LibraryPlaylistEntry?
     @State private var renameText = ""
@@ -169,10 +280,14 @@ struct AggregateLibrarySections: View {
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, inset)
             } else {
-                CardGrid {
+                LibraryDensityContainer(density: density) {
                     ForEach(localStore.playlists) { playlist in
                         Button { openDestination(.playlist(playlist.id)) } label: {
-                            localCard(playlist)
+                            if density == .list {
+                                LocalPlaylistListRow(playlist: playlist)
+                            } else {
+                                localCard(playlist, compact: density == .compact)
+                            }
                         }
                         .buttonStyle(.interactiveCard)
                         .contextMenu {
@@ -219,10 +334,10 @@ struct AggregateLibrarySections: View {
         }
     }
 
-    private func localCard(_ playlist: LocalPlaylist) -> some View {
+    private func localCard(_ playlist: LocalPlaylist, compact: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.small) {
             LocalPlaylistArtwork(size: flexibleWidth ? nil : Theme.Layout.cardSize,
-                                 iconSize: 56,
+                                 iconSize: compact ? 30 : 56,
                                  cornerRadius: Theme.Radius.cover)
                 .overlay(alignment: .topLeading) {
                     Text("\(playlist.tracks.count) 首")
@@ -253,12 +368,16 @@ struct AggregateLibrarySections: View {
                 } else if entries.isEmpty {
                     emptyState
                 } else {
-                    CardGrid {
+                    LibraryDensityContainer(density: density) {
                         ForEach(entries) { entry in
                             Button { openDestination(.playlist(entry.playlist.id)) } label: {
-                                // The platform icon and song count share the cover's corner mark.
-                                PlaylistCoverCard(playlist: entry.playlist, badge: entry.provider,
-                                                  badgeLabel: String(localized: "\(entry.playlist.trackCount) 首"))
+                                if density == .list {
+                                    PlaylistListRow(playlist: entry.playlist, provider: entry.provider)
+                                } else {
+                                    // The platform icon and song count share the cover's corner mark.
+                                    PlaylistCoverCard(playlist: entry.playlist, badge: entry.provider,
+                                                      badgeLabel: String(localized: "\(entry.playlist.trackCount) 首"))
+                                }
                             }
                             .buttonStyle(.interactiveCard)
                             .contextMenu { playlistMenu(entry) }
@@ -338,9 +457,10 @@ struct AggregateLibrarySections: View {
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, minHeight: 120)
             } else {
-                HomeCoverShelf(items: entries, cardWidth: Theme.Layout.cardSize, rows: 1) { entry in
+                let cardWidth = density == .compact ? 112 : Theme.Layout.cardSize
+                HomeCoverShelf(items: entries, cardWidth: cardWidth, rows: 1) { entry in
                     Button { openDestination(.playlist(entry.playlist.id)) } label: {
-                        PlaylistCoverCard(playlist: entry.playlist, badge: entry.provider,
+                        PlaylistCoverCard(playlist: entry.playlist, size: cardWidth, badge: entry.provider,
                                           badgeLabel: String(localized: "\(entry.playlist.trackCount) 首"))
                     }
                     .buttonStyle(.interactiveCard)
@@ -527,6 +647,13 @@ struct AggregateLibrarySections: View {
         Menu {
             Picker("显示方式", selection: $layout) {
                 ForEach(LibraryPlaylistLayout.allCases) { option in
+                    Label(option.title, systemImage: option.systemImage).tag(option)
+                }
+            }
+            .pickerStyle(.inline)
+            Divider()
+            Picker("歌单密度", selection: $density) {
+                ForEach(LibraryPlaylistDensity.allCases) { option in
                     Label(option.title, systemImage: option.systemImage).tag(option)
                 }
             }

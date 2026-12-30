@@ -156,9 +156,10 @@ enum Theme {
             static let miniPlayerHeight: CGFloat = 52
             static let horizontalMargin: CGFloat = 12
             /// Spacing between mini player and tab bar in customTabInterface.
-            static let barSpacing: CGFloat = 8
+            /// Zero keeps the two bars visually fused with no content peeking through.
+            static let barSpacing: CGFloat = 0
             /// Bottom padding under the tab bar.
-            static let bottomMargin: CGFloat = 6
+            static let bottomMargin: CGFloat = 4
             /// Breathing margin ensuring content clears above the floating bars.
             static let extraPadding: CGFloat = 12
 

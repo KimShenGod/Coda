@@ -197,6 +197,7 @@ private struct GeneralSettingsPage: View {
         SettingsPageForm {
             Section("外观") {
                 themePicker
+                lyricsFontSizeRow
             }
             Section {
                 Toggle("桌面歌词", isOn: $settings.showDesktopLyrics)
@@ -216,7 +217,9 @@ private struct GeneralSettingsPage: View {
                 toggle("允许与其他应用同时播放", detail: "锁屏、控制中心与车载将不显示播放的歌曲", isOn: $settings.mixWithOtherApps)
                 if UIDevice.current.userInterfaceIdiom == .phone {
                     toggle("摇一摇切换横竖屏", detail: "开启系统竖排方向锁定时也可切换", isOn: $settings.shakeToRotate)
+                    toggle("融合底部播放条与菜单栏", detail: "填满播放条与菜单栏之间的空隙，避免滚动内容从缝隙透出", isOn: $settings.fusedBottomBarEnabled)
                 }
+                lyricsFontSizeRow
             }
             if UIDevice.current.userInterfaceIdiom == .phone {
                 Section {
@@ -236,6 +239,21 @@ private struct GeneralSettingsPage: View {
         Picker("主题", selection: $settings.appearance) {
             ForEach(AppAppearance.allCases) { appearance in
                 Text(appearance.displayName).tag(appearance)
+            }
+        }
+    }
+
+    private var lyricsFontSizeRow: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("歌词字号")
+                Spacer()
+                Text("\(Int(settings.lyricsFontSize)) pt")
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+            Slider(value: $settings.lyricsFontSize, in: 20...48, step: 2) {
+                Text("歌词字号")
             }
         }
     }

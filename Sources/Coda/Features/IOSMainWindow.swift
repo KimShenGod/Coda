@@ -1873,10 +1873,23 @@ private struct IOSMiniPlayerAccessory: View {
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
     let transitionNamespace: Namespace.ID
     @ObservedObject private var ink = TabBarInk.shared
+    @ObservedObject private var settings = SettingsManager.shared
 
     var body: some View {
         IOSMiniPlayerBar(presentation: presentation, ink: ink.color)
             .nowPlayingTransitionSource(in: transitionNamespace)
+            .background(alignment: .bottom) {
+                // The system tab bar and bottom accessory are separate glass
+                // layers; a short backdrop across the seam stops scrolling
+                // covers from showing through between the two bars.
+                if settings.fusedBottomBarEnabled && presentation == .bottomAccessory {
+                    Rectangle()
+                        .fill(.regularMaterial)
+                        .frame(height: 16)
+                        .offset(y: 16)
+                        .allowsHitTesting(false)
+                }
+            }
     }
 
     private var presentation: IOSMiniPlayerBar.Presentation {
