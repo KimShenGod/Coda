@@ -1644,9 +1644,13 @@ final class PlayerService: ObservableObject {
                                 resumeAt: TimeInterval = 0) async {
         let goal = QualityRace.Goal.current
         let cacheEnabled = SettingsManager.shared.enableAudioCache && !skipsLocalCopies
+        // A cached copy may come from a source that matched a different
+        // version of the song, so a locked song resolves its pinned source
+        // directly instead of picking from the cache or the source race.
+        let hasSourceLock = SongSourceLockStore.shared.isLocked(track)
         // A stream found by a fresh resolution is the best the sources had
         // for the goal; one found after a source failed may not be.
-        streamOrigin = AudioCacheOrigin(bestFor: attempts.excluded.isEmpty ? goal : nil)
+        streamOrigin = AudioCacheOrigin(bestFor: hasSourceLock ? nil : (attempts.excluded.isEmpty ? goal : nil))
 
         // A downloaded copy beats the network, and is all there is without one.
         if !skipsLocalCopies, let lease = await acquireOfflineLease(for: track, generation: generation, reusing: localLease, goal: goal) {
@@ -1655,7 +1659,7 @@ final class PlayerService: ObservableObject {
         }
         guard generation == resolveGeneration else { return }
 
-        if cacheEnabled, !usesOfflineQueue, let cached = await goodCachedCopy(of: track, goal: goal) {
+        if cacheEnabled, !usesOfflineQueue, !hasSourceLock, let cached = await goodCachedCopy(of: track, goal: goal) {
             guard generation == resolveGeneration else { return }
             await playCachedCopy(cached, for: track, generation: generation, resumeAt: resumeAt)
             return
@@ -1674,7 +1678,7 @@ final class PlayerService: ObservableObject {
         // then a local copy of any tier, then the platform's preview.
         guard let resolution = await openResolvedSource(track, official: nil, generation: generation,
                                                         prefersLocalCopy: !skipsLocalCopies, resumeAt: resumeAt) else { return }
-        if resolution.url == nil || resolution.isTrial {
+        if !hasSourceLock && (resolution.url == nil || resolution.isTrial) {
             // No full stream anywhere: any local copy beats a preview.
             if !skipsLocalCopies, let lease = await acquireOfflineLease(for: track, generation: generation, anyQuality: true) {
                 await playOfflineFile(lease, for: track, generation: generation, resumeAt: resumeAt)
@@ -1690,7 +1694,7 @@ final class PlayerService: ObservableObject {
         }
         let data = resolution.data
         streamOrigin = AudioCacheOrigin(bestFor: streamOrigin.bestFor)
-        if !skipsLocalCopies, !resolution.isTrial,
+        if !hasSourceLock, !skipsLocalCopies, !resolution.isTrial,
            await playBetterLocalCopy(track, than: data?.resolvedAudioQuality?.rawValue ?? data?.level,
                                      generation: generation, resumeAt: resumeAt) { return }
 
@@ -1768,7 +1772,7 @@ final class PlayerService: ObservableObject {
                 await BestOfferMemory.shared.record(trackID: track.id, goal: goal, best: best)
             }
             guard let external = resolution.external else { return resolution }
-            if pass == 1, prefersLocalCopy,
+            if pass == 1, prefersLocalCopy, !SongSourceLockStore.shared.isLocked(track),
                await playBetterLocalCopy(track, than: external.quality?.rawValue, generation: generation, resumeAt: resumeAt) {
                 return nil
             }

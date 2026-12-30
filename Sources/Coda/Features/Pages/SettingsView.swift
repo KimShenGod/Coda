@@ -10,6 +10,7 @@ enum SettingsPage: Hashable {
     #endif
     case autoMix
     case customSources
+    case songSourceLocks
     case plugins
     case storage
     case sync
@@ -53,6 +54,7 @@ struct SettingsView: View {
 
             Section {
                 SettingsPageLink(page: .customSources, title: "自定义源管理", systemImage: "waveform.badge.plus")
+                SongSourceLocksSettingsLink()
                 PluginsSettingsLink()
             }
 
@@ -86,6 +88,7 @@ struct SettingsPageView: View {
         #endif
         case .autoMix: AutoMixSettingsPage()
         case .customSources: CustomSourcesSettingsPage()
+        case .songSourceLocks: SongSourceLocksView()
         case .plugins: PluginsView()
         case .storage: StorageSettingsPage()
         case .sync: SyncSettingsPage()
@@ -129,6 +132,18 @@ private struct AutoMixSettingsLink: View {
     var body: some View {
         SettingsPageLink(page: .autoMix, title: "AutoMix", systemImage: "point.topleft.down.to.point.bottomright.curvepath") {
             Text(settings.automixEnabled ? "已开启" : "已关闭")
+        }
+    }
+}
+
+private struct SongSourceLocksSettingsLink: View {
+    @ObservedObject private var locks = SongSourceLockStore.shared
+
+    var body: some View {
+        SettingsPageLink(page: .songSourceLocks, title: "单曲音源固定", systemImage: "pin") {
+            if !locks.entries.isEmpty {
+                Text("\(locks.entries.count) 首")
+            }
         }
     }
 }

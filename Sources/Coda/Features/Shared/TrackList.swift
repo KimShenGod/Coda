@@ -108,6 +108,8 @@ struct TrackRow: View {
     var onRemoveTrack: ((Track) -> Void)?
     var onRecommendationReduced: ((Track) -> Void)?
     var onDeleteFromCloud: ((Track) -> Void)?
+    /// Offers multi-song collection from the row's long-press menu.
+    var onBatchSelect: (() -> Void)? = nil
     let onPlay: () -> Void
 
     private let player = PlayerService.shared
@@ -140,11 +142,13 @@ struct TrackRow: View {
          chartRank: Int? = nil, previousChartRank: Int? = nil, chartGrowthRatio: Double? = nil,
          trailingText: String? = nil, removableFromPlaylistID: Int? = nil, onRemoved: (() -> Void)? = nil,
          onRemoveTrack: ((Track) -> Void)? = nil,
-         onRecommendationReduced: ((Track) -> Void)? = nil, onDeleteFromCloud: ((Track) -> Void)? = nil, onPlay: @escaping () -> Void) {
+         onRecommendationReduced: ((Track) -> Void)? = nil, onDeleteFromCloud: ((Track) -> Void)? = nil,
+         onBatchSelect: (() -> Void)? = nil, onPlay: @escaping () -> Void) {
         self.chartGrowthRatio = chartGrowthRatio
         self.chartRank = chartRank
         self.previousChartRank = previousChartRank
         self.onDeleteFromCloud = onDeleteFromCloud
+        self.onBatchSelect = onBatchSelect
         self.track = track
         self.index = index
         self.style = style
@@ -564,6 +568,9 @@ struct TrackRow: View {
             AddToPlaylistPresenter.shared.track = track
         }
         }
+        if let onBatchSelect {
+            Button { onBatchSelect() } label: { Label("选择多首…", systemImage: "checklist") }
+        }
         if let onDeleteFromCloud {
             Button("从云盘中删除", role: .destructive) { onDeleteFromCloud(track) }
         }
@@ -936,6 +943,20 @@ struct TrackListView: View {
     // Playback state belongs to TrackRow; the list only starts playback.
     private let player = PlayerService.shared
     var libraryLayout = MusicLibraryTrackLayout()
+    @ObservedObject private var batch = BatchCollectPresenter.shared
+    @State private var batchOwner = UUID()
+
+    private var activeSelection: Binding<Set<Int>>? {
+        if batch.isActive(for: batchOwner) {
+            return Binding(get: { BatchCollectPresenter.shared.selectedIDs },
+                           set: { BatchCollectPresenter.shared.selectedIDs = $0 })
+        }
+        return selection
+    }
+
+    private var selectableTracks: [Track] {
+        Array(tracks.prefix(displayLimit ?? tracks.count))
+    }
 
     private var showsColumnSeparator: Bool {
         libraryLayout.usesPanel && style == .likedMusic && columns == 2 && tracks.count > 1
@@ -1015,13 +1036,16 @@ struct TrackListView: View {
             onRecommendationReduced: recommendationContext == nil || recommendationHandler == nil
                 ? nil
                 : { replacement in recommendationHandler?(track, replacement) },
-            onDeleteFromCloud: onDeleteFromCloud
+            onDeleteFromCloud: onDeleteFromCloud,
+            onBatchSelect: { BatchCollectPresenter.shared.begin(tracks: selectableTracks,
+                                                                 ownerID: batchOwner,
+                                                                 initialID: track.id) }
         ) {
             player.play(tracks: playbackQueue ?? tracks, source: source, startAt: track,
                         context: context)
         }
         return VStack(spacing: 0) {
-            if let selection {
+            if let selection = activeSelection {
                 let selected = selection.wrappedValue.contains(track.id)
                 Button {
                     if selected { selection.wrappedValue.remove(track.id) }
@@ -1076,27 +1100,54 @@ struct TrackListView: View {
 
 // MARK: - Add to playlist
 
-/// One window-level sheet for every song row. A `.sheet` on each row gives
-/// dozens of on-screen rows their own presentation host.
+/// One window-level sheet for every song row, single or batched. A `.sheet`
+/// on each row would give dozens of on-screen rows their own presentation host.
+struct AddToPlaylistRequest: Identifiable {
+    let id = UUID()
+    let tracks: [Track]
+}
+
 @MainActor
 final class AddToPlaylistPresenter: ObservableObject {
     static let shared = AddToPlaylistPresenter()
-    @Published var track: Track?
+    @Published var request: AddToPlaylistRequest?
+
+    /// Kept for all single-track callers; assigning opens the same sheet.
+    var track: Track? {
+        get { request?.tracks.first }
+        set { request = newValue.map { AddToPlaylistRequest(tracks: [$0]) } }
+    }
+
+    func present(_ tracks: [Track]) {
+        guard !tracks.isEmpty else { return }
+        request = AddToPlaylistRequest(tracks: tracks)
+    }
 }
 
 struct AddToPlaylistPresentation: ViewModifier {
     @ObservedObject private var presenter = AddToPlaylistPresenter.shared
+    @ObservedObject private var batch = BatchCollectPresenter.shared
 
     func body(content: Content) -> some View {
-        content.sheet(item: $presenter.track) { track in
-            AddToPlaylistSheet(track: track)
-        }
+        content
+            .safeAreaInset(edge: .bottom) {
+                if batch.isSelecting {
+                    BatchCollectBar()
+                        .animation(.snappy, value: batch.isSelecting)
+                }
+            }
+            .sheet(item: $presenter.request) { request in
+                AddToPlaylistSheet(tracks: request.tracks)
+            }
     }
 }
 
 struct AddToPlaylistSheet: View {
-    let track: Track
+    let tracks: [Track]
     @Environment(\.dismiss) private var dismiss
+
+    init(tracks: [Track]) { self.tracks = tracks }
+    init(track: Track) { self.tracks = [track] }
 
     var body: some View {
         sheetContent
@@ -1120,7 +1171,7 @@ struct AddToPlaylistSheet: View {
     }
 
     private var content: some View {
-        AddToPlaylistContent(track: track) { dismiss() }
+        AddToPlaylistContent(tracks: tracks) { dismiss() }
             #if os(iOS)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             #else

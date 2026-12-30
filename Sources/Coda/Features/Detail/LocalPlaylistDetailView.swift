@@ -33,7 +33,8 @@ struct LocalPlaylistDetailView: View {
             if let playlist {
                 SongCollectionSplitPage {
                     PlaylistHeader(
-                        artworkURL: playlist.tracks.first?.album.picUrl,
+                        artworkURL: playlist.tracks.first?.album.picUrl
+                            ?? playlist.tracks.first?.platformSong?.coverURL?.absoluteString,
                         title: playlist.name,
                         subtitle: String(localized: "自建歌单 · 跨平台"),
                         avatarURL: nil,

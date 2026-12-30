@@ -245,7 +245,6 @@ struct AggregateLibrarySections: View {
     @State private var localName = ""
     @State private var renamingLocal: LocalPlaylist?
     @State private var renameLocalText = ""
-    @Environment(\.flexibleCardWidth) private var flexibleWidth
 
     private var inset: CGFloat { insetsHeaders ? Theme.Layout.contentInset : 0 }
 
@@ -286,7 +285,7 @@ struct AggregateLibrarySections: View {
                             if density == .list {
                                 LocalPlaylistListRow(playlist: playlist)
                             } else {
-                                localCard(playlist, compact: density == .compact)
+                                LocalPlaylistCard(playlist: playlist, compact: density == .compact)
                             }
                         }
                         .buttonStyle(.interactiveCard)
@@ -334,30 +333,6 @@ struct AggregateLibrarySections: View {
         }
     }
 
-    private func localCard(_ playlist: LocalPlaylist, compact: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.small) {
-            LocalPlaylistArtwork(tracks: playlist.tracks,
-                                 size: flexibleWidth ? nil : Theme.Layout.cardSize,
-                                 iconSize: compact ? 30 : 56,
-                                 cornerRadius: Theme.Radius.cover)
-                .overlay(alignment: .topLeading) {
-                    Text("\(playlist.tracks.count) 首")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .padding(6)
-                        .background(.black.opacity(0.45), in: Capsule())
-                        .padding(Theme.Spacing.small)
-                }
-            Text(playlist.name)
-                .font(Theme.Typography.body.weight(.medium))
-                .foregroundStyle(.primary)
-                .lineLimit(2, reservesSpace: true)
-                .fixedSize(horizontal: false, vertical: true)
-                .multilineTextAlignment(.leading)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
-    }
 
     // MARK: - Playlists
 
@@ -756,6 +731,69 @@ struct AggregateLibrarySections: View {
             } catch {
                 ToastCenter.shared.show(error.localizedDescription)
             }
+        }
+    }
+}
+
+/// Local playlist cell mirroring `CoverCardBody`: it reads `flexibleCardWidth`
+/// from inside the `CardGrid` environment (reading it on the parent view would
+/// always see the default `false` and keep a fixed 178pt card in 3-column mode).
+private struct LocalPlaylistCard: View {
+    let playlist: LocalPlaylist
+    let compact: Bool
+    @Environment(\.flexibleCardWidth) private var flexibleWidth
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.small) {
+            artwork
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.cover, style: .continuous))
+                .overlay(alignment: .topLeading) {
+                    Text("\(playlist.tracks.count) 首")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(6)
+                        .background(.black.opacity(0.45), in: Capsule())
+                        .padding(Theme.Spacing.small)
+                }
+            Text(playlist.name)
+                .font(Theme.Typography.body.weight(.medium))
+                .foregroundStyle(.primary)
+                .lineLimit(2, reservesSpace: true)
+                .fixedSize(horizontal: false, vertical: true)
+                .multilineTextAlignment(.leading)
+        }
+        .modifier(LocalCardWidth(flexible: flexibleWidth))
+        .contentShape(Rectangle())
+    }
+
+    @ViewBuilder
+    private var artwork: some View {
+        if flexibleWidth {
+            Color.clear
+                .aspectRatio(1, contentMode: .fit)
+                .overlay {
+                    LocalPlaylistArtwork(tracks: playlist.tracks,
+                                         size: nil,
+                                         iconSize: compact ? 30 : 56,
+                                         cornerRadius: Theme.Radius.cover)
+                }
+        } else {
+            LocalPlaylistArtwork(tracks: playlist.tracks,
+                                 size: Theme.Layout.cardSize,
+                                 iconSize: compact ? 30 : 56,
+                                 cornerRadius: Theme.Radius.cover)
+        }
+    }
+}
+
+private struct LocalCardWidth: ViewModifier {
+    let flexible: Bool
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if flexible {
+            content.frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            content.frame(width: Theme.Layout.cardSize, alignment: .leading)
         }
     }
 }

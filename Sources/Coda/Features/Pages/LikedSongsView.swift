@@ -69,6 +69,7 @@ struct LikedSongsView: View {
             } else {
                 MusicLibraryHeader(title: String(localized: "我喜欢的音乐"), icon: "heart.fill",
                                    tracks: tracks, subtitle: provider?.name ?? String(localized: "全部平台"),
+                                   batchTracks: displayed,
                                    filter: $filter, sort: $sort,
                                    historySource: $selection, historyProviders: lists.map(\.provider),
                                    historyAll: (String(localized: "全部平台"), "heart.fill",

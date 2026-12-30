@@ -154,6 +154,14 @@ enum PlaybackSourceResolver {
             + "\(goal.strict ? " strict" : "")\(goal.spatial ? " spatial" : "") "
             + "excluded=\(excluded.map(\.rawValue).sorted()) known=\(known.map { $0.error == nil ? "ok" : "failed" } ?? "none") "
             + "purpose=\(purpose == .playback ? "playback" : "prefetch")")
+        // A song locked to one source never enters the race: another source
+        // could match a different recording or version of the same title.
+        if let locked = SongSourceLockStore.shared.locked(for: track) {
+            let resolution = await resolveLocked(track, locked: locked, excluding: excluded)
+            PlaybackDiagnostics.note("resolve end \(track.id) -> locked \(resolution.url == nil ? "failed" : "ok") in "
+                + String(format: "%.1f", Date().timeIntervalSince(start)) + "s")
+            return resolution
+        }
         var resolution: Resolution
         switch mode {
         case .custom:
@@ -240,6 +248,57 @@ enum PlaybackSourceResolver {
         PlaybackDiagnostics.note("resolve end \(track.id) -> \(chosen) in \(String(format: "%.1f", Date().timeIntervalSince(start)))s "
             + "attempted=\(resolution.attemptedSources.map(\.rawValue).sorted()) failures=\(resolution.failure.lines)")
         return resolution
+    }
+
+    /// Resolves a song locked to one source, and nothing else. Once the locked
+    /// source has failed it is not retried through other sources: that would
+    /// defeat the lock and play a different version.
+    private static func resolveLocked(_ track: Track, locked: LockedSongSource,
+                                      excluding excluded: Set<AudioSourceID>) async -> Resolution {
+        let id = locked.sourceID(for: track)
+        let lockedFailure = PlaybackFailure(reason: String(localized: "已固定的音源暂时不可用，可在「音源优选」中解除固定"))
+        guard !excluded.contains(id) else {
+            return Resolution(url: nil, attemptedSources: [], failure: lockedFailure)
+        }
+        switch locked {
+        case .official(let quality):
+            do {
+                guard let data = try await MusicLibrary.preferredSongURL(
+                    id: track.id, quality: quality, alwaysHighest: false),
+                    data.freeTrialInfo == nil,
+                    let url = data.url.flatMap({ track.playbackURL($0) }) else {
+                    return Resolution(url: nil, attemptedSources: [id],
+                                      failure: PlaybackFailure(platform: platformName(track),
+                                                               official: String(localized: "没有返回播放地址"),
+                                                               reason: lockedFailure.reason))
+                }
+                return Resolution(url: url, data: data, attemptedSources: [id], failure: PlaybackFailure())
+            } catch {
+                return Resolution(url: nil, attemptedSources: [id],
+                                  failure: PlaybackFailure(platform: platformName(track),
+                                                           official: PlaybackFailure.describe(error),
+                                                           reason: lockedFailure.reason))
+            }
+        case .platform(let raw, let quality):
+            let result = await AudioSourceResolver.resolve(track, source: AudioSourceID(rawValue: raw), quality: quality)
+            guard let source = result.source else {
+                let reason = result.failures.first?.reason ?? String(localized: "没有可用的音源")
+                return Resolution(url: nil, attemptedSources: result.attemptedSources.isEmpty ? [id] : result.attemptedSources,
+                                  failure: PlaybackFailure(reason: reason + "（" + (lockedFailure.reason ?? "") + "）",
+                                                           sources: result.failures))
+            }
+            return Resolution(url: source.url, external: source, attemptedSources: [id], failure: PlaybackFailure())
+        case .custom(let pin):
+            do {
+                let source = try await CustomAudioSource.resolve(track: track, pin: pin)
+                return Resolution(url: source.url, external: source, attemptedSources: [.custom], failure: PlaybackFailure())
+            } catch {
+                let reason = PlaybackFailure.describe(error)
+                return Resolution(url: nil, attemptedSources: [.custom],
+                                  failure: PlaybackFailure(reason: reason + "（" + (lockedFailure.reason ?? "") + "）",
+                                                           sources: [.init(source: .custom, reason: reason)]))
+            }
+        }
     }
 
     /// Only the custom sources; the platforms are never asked.

@@ -102,6 +102,24 @@ final class LocalPlaylistStore: ObservableObject {
         return true
     }
 
+    /// Adds several tracks in one pass, skipping duplicates already in the playlist.
+    /// Returns the number of tracks actually added.
+    @discardableResult
+    func add(_ tracks: [Track], to playlistID: Int) -> Int {
+        guard let index = playlists.firstIndex(where: { $0.id == playlistID }) else { return 0 }
+        var existing = Set(playlists[index].tracks.map { LocalTrackKey($0) })
+        var added = 0
+        for track in tracks {
+            let key = LocalTrackKey(track)
+            if existing.insert(key).inserted {
+                playlists[index].tracks.insert(track, at: 0)
+                added += 1
+            }
+        }
+        if added > 0 { save() }
+        return added
+    }
+
     func remove(_ track: Track, from playlistID: Int) {
         guard let index = playlists.firstIndex(where: { $0.id == playlistID }) else { return }
         let key = LocalTrackKey(track)
@@ -154,9 +172,16 @@ struct LocalPlaylistArtwork: View {
 
     private var coverURLs: [URL] {
         var seen = Set<String>()
-        return Array(tracks.lazy.compactMap(\.album.picUrl)
-            .filter { !$0.isEmpty && seen.insert($0).inserted }
-            .compactMap { $0.resizedImageURL(256) }
+        return Array(tracks.lazy
+            .compactMap { track -> URL? in
+                if let pic = track.album.picUrl, !pic.isEmpty,
+                   let url = pic.resizedImageURL(256) {
+                    return url
+                }
+                // Some plugin/platform tracks only carry the cover on ProviderSong.
+                return track.platformSong?.coverURL
+            }
+            .filter { seen.insert($0.absoluteString).inserted }
             .prefix(4))
     }
 
@@ -185,8 +210,10 @@ struct LocalPlaylistArtwork: View {
     }
 
     private func tile(_ url: URL?) -> some View {
-        CachedAsyncImage(url: url, animated: false) { placeholder }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        CachedAsyncImage(url: url, animated: false) {
+            Color.primary.opacity(0.08)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var placeholder: some View {
@@ -207,11 +234,10 @@ private struct LocalArtworkSizing: ViewModifier {
         if let size {
             content.frame(width: size, height: size)
         } else {
-            // Match CoverCardBody's flexible width: a square filling the grid
-            // column so compact 3-column cards align with platform cards.
-            Color.clear
-                .aspectRatio(1, contentMode: .fit)
-                .overlay { content }
+            // `LocalPlaylistCard` supplies the square `Color.clear.aspectRatio(1)`
+            // boundary; fill that overlay completely instead of nesting a second
+            // aspect-ratio container (which would size from the mosaic's ideal size).
+            content.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 }

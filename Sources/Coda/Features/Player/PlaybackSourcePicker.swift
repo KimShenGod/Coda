@@ -20,6 +20,7 @@ struct PlaybackSourcePicker: View {
     @State private var platforms: [AudioSourceID: PlatformState] = [:]
     @ObservedObject private var aggregate = AggregateMode.shared
     @ObservedObject private var customSources = CustomSourceStore.shared
+    @ObservedObject private var locks = SongSourceLockStore.shared
     @Environment(\.dismiss) private var dismiss
     /// The playing file's average bitrate, in bits per second.
     @State private var currentBitrate: Int?
@@ -81,6 +82,7 @@ struct PlaybackSourcePicker: View {
                     }
                     .padding(.vertical, 2)
                 }
+                sourceLockSection
                 // Without a custom source the mode has nothing to choose
                 // between; it stays only to undo a third-party-only setting.
                 if hasCustomSources || settings.playbackSourceMode == .custom {
@@ -101,7 +103,8 @@ struct PlaybackSourcePicker: View {
                 officialSection
                 ForEach(platformIDs, id: \.self) { id in platformSection(id) }
                 if hasCustomSources {
-                    CustomSourceSections(search: search, bestPin: bestPin, currentPin: currentPin) { pin, _ in
+                    CustomSourceSections(search: search, bestPin: bestPin, currentPin: currentPin,
+                                         onLock: { pin in lock(.custom(pin)) }) { pin, _ in
                         choose(.custom(pin))
                     }
                 }
@@ -269,6 +272,11 @@ struct PlaybackSourcePicker: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(!option.isPlayable)
+                    .contextMenu {
+                        Button { lock(.official(option.quality)) } label: {
+                            Label("固定为这首歌的音源", systemImage: "pin")
+                        }
+                    }
                 }
             }
         } header: {
@@ -320,6 +328,11 @@ struct PlaybackSourcePicker: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(!option.isPlayable)
+                    .contextMenu {
+                        Button { lock(.platform(id.rawValue, option.quality)) } label: {
+                            Label("固定为这首歌的音源", systemImage: "pin")
+                        }
+                    }
                 }
             }
         } header: {
@@ -634,6 +647,72 @@ struct PlaybackSourcePicker: View {
     private func choose(_ choice: PlaybackSourceChoice) {
         guard isCurrentTrack else { return }
         Task { await player.switchSource(to: choice) }
+    }
+
+    // MARK: - Per-song source lock
+
+    @ViewBuilder
+    private var sourceLockSection: some View {
+        let current = locks.locked(for: track)
+        Section {
+            if let current {
+                HStack(spacing: 8) {
+                    Image(systemName: "pin.fill")
+                        .foregroundStyle(Theme.accent)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("已固定音源").font(.subheadline.weight(.semibold))
+                        Text(current.displayName(for: track))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 4)
+                    Button("解除固定") { unlock() }
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(.red)
+                }
+                if let live = currentPlayableSource, live != current {
+                    Button { lock(live) } label: {
+                        Label("把固定更新为当前音源", systemImage: "arrow.clockwise")
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Theme.accent)
+                }
+            } else {
+                Button {
+                    if let live = currentPlayableSource { lock(live) }
+                } label: {
+                    Label("固定当前音源", systemImage: "pin")
+                }
+                .buttonStyle(.plain)
+                .disabled(currentPlayableSource == nil)
+            }
+        } header: {
+            Text("单曲音源固定")
+        } footer: {
+            Text("固定后这首歌只从指定音源播放，不再因为自动优选或匹配差异变成其他版本。也可以长按下方任意音源直接固定。")
+        }
+    }
+
+    /// The network source currently playing, if it can be locked.
+    private var currentPlayableSource: LockedSongSource? {
+        guard isCurrentTrack, player.currentAudioURL != nil,
+              !player.playsDownloadedCopy, !player.playsCachedCopy else { return nil }
+        if let pin = currentPin { return .custom(pin) }
+        let quality = servedQuality ?? settings.preferredPlaybackQuality
+        if let external = player.currentExternalSourceID, external != .custom {
+            return .platform(external.rawValue, quality)
+        }
+        return .official(quality)
+    }
+
+    private func lock(_ source: LockedSongSource) {
+        locks.lock(track, to: source)
+        ToastCenter.shared.show("已固定「\(track.name)」的音源：\(source.displayName(for: track))")
+    }
+
+    private func unlock() {
+        locks.unlock(track)
+        ToastCenter.shared.show("已解除「\(track.name)」的音源固定")
     }
 }
 

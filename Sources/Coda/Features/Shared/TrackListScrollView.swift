@@ -594,6 +594,8 @@ struct MusicLibraryHeader: View {
     /// Overrides the switcher's meaning of nil (e.g. every platform's cloud).
     var historyAll: (title: String, icon: String, menuTitle: String, id: String)? = nil
     var clear: (() -> Void)? = nil
+    /// Tracks offered by 「收藏全部到歌单」; defaults to `tracks` (e.g. filtered rows).
+    var batchTracks: [Track]? = nil
     let play: () -> Void
 
     @State private var searchFocused = false
@@ -649,6 +651,13 @@ struct MusicLibraryHeader: View {
                 Button(action: selectDownloads) { Label("选择", systemImage: "checkmark.circle") }
                     .disabled(tracks.isEmpty)
                     .accessibilityIdentifier("select-downloads")
+            }
+            let collectAll = batchTracks ?? tracks
+            if !collectAll.isEmpty {
+                Button { AddToPlaylistPresenter.shared.present(collectAll) } label: {
+                    Label("收藏全部到歌单", systemImage: "music.note.list")
+                }
+                .accessibilityIdentifier("collect-all-to-playlist")
             }
             if let upload, !uploadTargets.isEmpty {
                 uploadActions(upload)

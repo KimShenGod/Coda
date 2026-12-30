@@ -89,6 +89,7 @@ struct CustomSourceSections: View {
     @ObservedObject var search: DownloadSourceSearch
     var bestPin: CustomSourcePin?
     var currentPin: CustomSourcePin?
+    var onLock: ((CustomSourcePin) -> Void)? = nil
     let action: (CustomSourcePin, DownloadCandidateResult.Found) -> Void
 
     var body: some View {
@@ -144,6 +145,15 @@ struct CustomSourceSections: View {
         }
         .buttonStyle(.plain)
         .disabled(found == nil && !canAsk)
+        .contextMenu {
+            if let onLock {
+                Button {
+                    onLock(row.pin)
+                } label: {
+                    Label("固定为这首歌的音源", systemImage: "pin")
+                }
+            }
+        }
     }
 
     static func detail(_ result: DownloadCandidateResult?, requested: AudioQuality) -> String {
