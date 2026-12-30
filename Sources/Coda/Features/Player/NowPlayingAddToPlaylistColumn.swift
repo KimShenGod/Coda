@@ -33,6 +33,8 @@ struct AddToPlaylistContent: View {
     /// Platforms whose search found no acceptable match.
     @State private var unmatched: Set<MusicProvider> = []
     @ObservedObject private var mode = AggregateMode.shared
+    @ObservedObject private var localStore = LocalPlaylistStore.shared
+    @State private var isCreatingLocal = false
 
     private var foreground: Color { isPlayerPanel ? .white : .primary }
     private var secondaryForeground: Color { isPlayerPanel ? .white.opacity(0.6) : .secondary }
@@ -131,9 +133,13 @@ struct AddToPlaylistContent: View {
                     if let createPlatform {
                         creationEditor(on: createPlatform)
                         Divider().overlay(separator)
+                    } else if isCreatingLocal {
+                        localCreationEditor
+                        Divider().overlay(separator)
                     }
+                    localSection
                     if platforms.isEmpty {
-                        Text("登录音乐平台后即可收藏歌曲")
+                        Text("登录音乐平台后可收藏到平台歌单；自建歌单无需登录")
                             .foregroundStyle(secondaryForeground)
                             .frame(maxWidth: .infinity, minHeight: 100)
                     }
@@ -158,6 +164,50 @@ struct AddToPlaylistContent: View {
         .overlay { if isSaving { ProgressView().tint(foreground) } }
         .task(id: membershipKey) { await loadMembership() }
         .onDisappear { isNameFocused = false }
+    }
+
+    /// Local playlists hold the exact track from any platform, with no matching.
+    @ViewBuilder
+    private var localSection: some View {
+        let lists = localStore.playlists.filter {
+            query.isEmpty || $0.name.localizedStandardContains(query)
+        }
+        if !lists.isEmpty || query.isEmpty {
+            HStack(spacing: Theme.Spacing.tight) {
+                Text("自建歌单")
+                    .font(Theme.Typography.secondary.weight(.semibold))
+                    .foregroundStyle(foreground)
+                Text("可混合所有平台")
+                    .font(Theme.Typography.secondary)
+                    .foregroundStyle(secondaryForeground)
+            }
+            .padding(.top, Theme.Spacing.component)
+            .padding(.bottom, Theme.Spacing.tight)
+            .accessibilityAddTraits(.isHeader)
+            if lists.isEmpty {
+                Text("还没有自建歌单，点右上角「+」新建")
+                    .font(Theme.Typography.secondary)
+                    .foregroundStyle(secondaryForeground)
+                    .padding(.vertical, Theme.Spacing.control)
+            }
+            ForEach(lists) { playlist in
+                localRow(playlist)
+                Divider().overlay(separator)
+            }
+        }
+    }
+
+    private func localRow(_ playlist: LocalPlaylist) -> some View {
+        let contains = localStore.contains(track, in: playlist.id)
+        return Button {
+            let added = localStore.toggle(track, in: playlist.id)
+            ToastCenter.shared.show(added ? "已添加到「\(playlist.name)」" : "已从「\(playlist.name)」中移除")
+        } label: {
+            row(name: playlist.name, detail: "\(playlist.tracks.count) 首 · 跨平台", contains: contains) {
+                LocalPlaylistArtwork(size: 48, cornerRadius: 9)
+            }
+        }
+        .accessibilityValue(contains ? "已包含这首歌" : "未收藏")
     }
 
     @ViewBuilder
@@ -210,6 +260,10 @@ struct AddToPlaylistContent: View {
             .buttonStyle(PlaylistCreationButtonStyle())
             .popover(isPresented: $showsCreateMenu, arrowEdge: .bottom) {
                 VStack(alignment: .leading, spacing: 2) {
+                    Button("自建歌单（跨平台）") {
+                        showsCreateMenu = false
+                        beginCreatingLocal()
+                    }
                     ForEach(creationPlatforms, id: \.self) { platform in
                         Button(platform.name) {
                             showsCreateMenu = false
@@ -221,16 +275,17 @@ struct AddToPlaylistContent: View {
                 .frame(minWidth: 160)
                 .buttonStyle(LyricsMoreMenuRowStyle())
             }
-            .disabled(isSaving || creationPlatforms.isEmpty)
+            .disabled(isSaving)
             .accessibilityLabel("新建歌单并收藏")
             .accessibilityIdentifier("createPlaylistMenu")
         #else
         Menu {
+            Button("自建歌单（跨平台）") { beginCreatingLocal() }
             ForEach(creationPlatforms, id: \.self) { platform in
                 Button(platform.name) { beginCreating(on: platform) }
             }
         } label: { createMenuLabel }
-            .disabled(isSaving || creationPlatforms.isEmpty)
+            .disabled(isSaving)
             .accessibilityLabel("新建歌单并收藏")
             .accessibilityIdentifier("createPlaylistMenu")
         #endif
@@ -250,8 +305,71 @@ struct AddToPlaylistContent: View {
 
     private func beginCreating(on platform: MusicProvider) {
         newName = ""
+        isCreatingLocal = false
         createPlatform = platform
         isNameFocused = true
+    }
+
+    private func beginCreatingLocal() {
+        newName = ""
+        createPlatform = nil
+        isCreatingLocal = true
+        isNameFocused = true
+    }
+
+    private var localCreationEditor: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
+            Text("新建跨平台自建歌单")
+                .font(Theme.Typography.secondary.weight(.semibold))
+                .foregroundStyle(secondaryForeground)
+            HStack(spacing: Theme.Spacing.component) {
+                TextField("歌单名称", text: $newName)
+                    .foregroundStyle(foreground)
+                    .tint(foreground)
+                    .font(Theme.Typography.body.weight(.semibold))
+                    .textFieldStyle(.plain)
+                    .focused($isNameFocused)
+                    #if os(iOS)
+                    .submitLabel(.done)
+                    #endif
+                    .onSubmit { saveLocal() }
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .accessibilityIdentifier("newPlaylistName")
+                    .onAppear { isNameFocused = true }
+                Button {
+                    isNameFocused = false
+                    isCreatingLocal = false
+                    newName = ""
+                } label: {
+                    actionIcon("PlaylistClose", size: 24)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("取消新建歌单")
+                Button { saveLocal() } label: {
+                    actionIcon("PlaylistConfirm", size: 24)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("创建并收藏")
+                .disabled(newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            .buttonStyle(PlaylistCreationButtonStyle())
+        }
+        .padding(.vertical, Theme.Spacing.control)
+    }
+
+    private func saveLocal() {
+        let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else {
+            ToastCenter.shared.show("请输入歌单名称")
+            return
+        }
+        let created = localStore.create(name: name, tracks: [track])
+        isCreatingLocal = false
+        newName = ""
+        isNameFocused = false
+        ToastCenter.shared.show("已创建「\(created.name)」并收录这首歌")
     }
 
     private func creationEditor(on platform: MusicProvider) -> some View {

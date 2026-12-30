@@ -116,6 +116,8 @@ struct AggregateLibrarySections: View {
     @EnvironmentObject private var account: AccountStore
     @ObservedObject private var mode = AggregateMode.shared
     @ObservedObject private var collections = AggregateCollections.shared
+    @ObservedObject private var localStore = LocalPlaylistStore.shared
+    private let player = PlayerService.shared
     @Environment(\.openDestination) private var openDestination
     var sectionSpacing: CGFloat = Theme.Spacing.control
     /// The enclosing List already insets its section contents.
@@ -128,12 +130,114 @@ struct AggregateLibrarySections: View {
     @State private var removing: LibraryPlaylistEntry?
     @State private var creatingFor: MusicProvider?
     @State private var newPlaylistName = ""
+    @State private var creatingLocal = false
+    @State private var localName = ""
+    @State private var renamingLocal: LocalPlaylist?
+    @State private var renameLocalText = ""
+    @Environment(\.flexibleCardWidth) private var flexibleWidth
 
     private var inset: CGFloat { insetsHeaders ? Theme.Layout.contentInset : 0 }
 
     var body: some View {
+        localSection
         playlistSection
         if !collections.albums.isEmpty { albumSection }
+    }
+
+    private var localSection: some View {
+        VStack(alignment: .leading, spacing: sectionSpacing) {
+            HStack {
+                SectionHeader(title: "自建歌单", subtitle: "可混合所有平台的歌曲")
+                Spacer(minLength: 4)
+                Button {
+                    localName = ""
+                    creatingLocal = true
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 16, weight: .medium))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("新建自建歌单")
+            }
+            .padding(.horizontal, inset)
+            if localStore.playlists.isEmpty {
+                Text("点「+」创建跨平台歌单，再在任意歌曲的「收藏…」中加入")
+                    .font(Theme.Typography.secondary)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, inset)
+            } else {
+                CardGrid {
+                    ForEach(localStore.playlists) { playlist in
+                        Button { openDestination(.playlist(playlist.id)) } label: {
+                            localCard(playlist)
+                        }
+                        .buttonStyle(.interactiveCard)
+                        .contextMenu {
+                            Button("播放") {
+                                player.play(tracks: playlist.tracks, source: .playlist(playlist.id),
+                                            context: .playlist(id: playlist.id, name: playlist.name))
+                            }
+                            Divider()
+                            Button("重命名歌单") {
+                                renameLocalText = playlist.name
+                                renamingLocal = playlist
+                            }
+                            Button("删除歌单", role: .destructive) {
+                                localStore.delete(id: playlist.id)
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, inset)
+            }
+        }
+        .alert("新建自建歌单", isPresented: $creatingLocal) {
+            TextField("歌单名称", text: $localName)
+            Button("创建") {
+                let name = localName.trimmingCharacters(in: .whitespacesAndNewlines)
+                localName = ""
+                guard !name.isEmpty else { return }
+                _ = localStore.create(name: name)
+                ToastCenter.shared.show("歌单已创建")
+            }
+            Button("取消", role: .cancel) { localName = "" }
+        } message: {
+            Text("可收录任意平台的歌曲，仅保存在本机")
+        }
+        .alert("重命名歌单", isPresented: Binding(get: { renamingLocal != nil },
+                                              set: { if !$0 { renamingLocal = nil } }),
+               presenting: renamingLocal) { item in
+            TextField("歌单名称", text: $renameLocalText)
+            Button("保存") {
+                localStore.rename(id: item.id, to: renameLocalText)
+                ToastCenter.shared.show("歌单已重命名")
+            }
+            Button("取消", role: .cancel) {}
+        }
+    }
+
+    private func localCard(_ playlist: LocalPlaylist) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.small) {
+            LocalPlaylistArtwork(size: flexibleWidth ? nil : Theme.Layout.cardSize,
+                                 iconSize: 56,
+                                 cornerRadius: Theme.Radius.cover)
+                .overlay(alignment: .topLeading) {
+                    Text("\(playlist.tracks.count) 首")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(6)
+                        .background(.black.opacity(0.45), in: Capsule())
+                        .padding(Theme.Spacing.small)
+                }
+            Text(playlist.name)
+                .font(Theme.Typography.body.weight(.medium))
+                .foregroundStyle(.primary)
+                .lineLimit(2, reservesSpace: true)
+        }
+        .contentShape(Rectangle())
     }
 
     // MARK: - Playlists

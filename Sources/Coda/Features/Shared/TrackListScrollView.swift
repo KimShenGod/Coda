@@ -175,6 +175,8 @@ struct MusicTrackPanel: View {
     var showsRowSeparators: Bool? = nil
     var removableFromPlaylistID: Int?
     var onRemoved: ((Track) -> Void)?
+    /// When set, handles removal locally instead of calling the platform playlist API.
+    var onRemoveTrack: ((Track) -> Void)?
     var onDeleteFromCloud: ((Track) -> Void)?
     var recommendationContext: RecommendationContext?
     var onRecommendationReduced: ((Track, Track) -> Void)?
@@ -207,6 +209,7 @@ struct MusicTrackPanel: View {
                       showsRowSeparators: showsRowSeparators,
                       source: source, context: context, playbackQueue: playbackQueue,
                       removableFromPlaylistID: removableFromPlaylistID, onRemoved: onRemoved,
+                      onRemoveTrack: onRemoveTrack,
                       onDeleteFromCloud: onDeleteFromCloud,
                       recommendationContext: recommendationContext,
                       onRecommendationReduced: onRecommendationReduced,

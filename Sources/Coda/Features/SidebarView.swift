@@ -15,10 +15,16 @@ struct SidebarView: View {
     @EnvironmentObject private var account: AccountStore
     @ObservedObject private var accountManager = MusicAccountManager.shared
     @ObservedObject private var aggregateMode = AggregateMode.shared
+    @ObservedObject private var localStore = LocalPlaylistStore.shared
+    private let player = PlayerService.shared
     @ScaledMetric(relativeTo: .headline) private var identityTextSize: CGFloat = 14
     @ScaledMetric(relativeTo: .title2) private var sectionTextSize: CGFloat = 20
     @State private var newPlaylistProvider: MusicProvider?
     @State private var newPlaylistName = ""
+    @State private var creatingLocal = false
+    @State private var localName = ""
+    @State private var renamingLocal: LocalPlaylist?
+    @State private var renameLocalText = ""
     @State private var showAccountSwitcher = false
     @State private var isHoveringIdentity = false
     @State private var gearTurns: Double = 0
@@ -35,6 +41,39 @@ struct SidebarView: View {
                 row(.account, title: "音乐库", icon: NavigationSymbol.library)
             } header: {
                 sectionTitle("音乐")
+            }
+
+            SidebarSection {
+                ForEach(localStore.playlists) { playlist in
+                    localPlaylistRow(playlist).transition(playlistTransition)
+                }
+            } header: {
+                HStack(spacing: 8) {
+                    Image(systemName: "music.note.list")
+                        .font(.system(size: sectionTextSize, weight: .bold))
+                        .foregroundStyle(.primary)
+                    Text("自建歌单")
+                        .font(.system(size: sectionTextSize, weight: .bold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Button {
+                        localName = ""
+                        creatingLocal = true
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 16, weight: .medium))
+                            .frame(width: SidebarLayout.hitSize, height: SidebarLayout.hitSize)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .help("新建自建歌单")
+                    .accessibilityLabel("新建自建歌单")
+                }
+                .frame(minHeight: SidebarLayout.hitSize)
+                .accessibilityElement(children: .contain)
+                .accessibilityAddTraits(.isHeader)
             }
 
             if !aggregateMode.hasLibrary {
@@ -192,6 +231,30 @@ struct SidebarView: View {
         } message: { provider in
             Text(provider.name)
         }
+        .alert("新建自建歌单", isPresented: $creatingLocal) {
+            TextField("歌单名称", text: $localName)
+            Button("创建") {
+                let name = localName.trimmingCharacters(in: .whitespacesAndNewlines)
+                localName = ""
+                guard !name.isEmpty else { return }
+                let created = localStore.create(name: name)
+                selection = .playlist(created.id)
+                ToastCenter.shared.show("歌单已创建")
+            }
+            Button("取消", role: .cancel) { localName = "" }
+        } message: {
+            Text("可收录任意平台的歌曲，仅保存在本机")
+        }
+        .alert("重命名歌单", isPresented: Binding(get: { renamingLocal != nil },
+                                              set: { if !$0 { renamingLocal = nil } }),
+               presenting: renamingLocal) { item in
+            TextField("歌单名称", text: $renameLocalText)
+            Button("保存") {
+                localStore.rename(id: item.id, to: renameLocalText)
+                ToastCenter.shared.show("歌单已重命名")
+            }
+            Button("取消", role: .cancel) {}
+        }
     }
 
     /// Opens the list of accounts to enable or disable.
@@ -345,6 +408,32 @@ struct SidebarView: View {
                         } catch { ToastCenter.shared.show("取消收藏失败：\(error.localizedDescription)") }
                     }
                 }
+            }
+        }
+    }
+
+    private func localPlaylistRow(_ playlist: LocalPlaylist) -> some View {
+        SidebarRow(title: Text(playlist.name), iconSize: 24,
+                   isSelected: selection == .playlist(playlist.id),
+                   highlight: selectionHighlight) {
+            selection = .playlist(playlist.id)
+        } icon: {
+            LocalPlaylistArtwork(size: 24, cornerRadius: 6)
+        }
+        .contextMenu {
+            Button("播放") {
+                player.play(tracks: playlist.tracks, source: .playlist(playlist.id),
+                            context: .playlist(id: playlist.id, name: playlist.name))
+            }
+            Divider()
+            Button("重命名歌单") {
+                renameLocalText = playlist.name
+                renamingLocal = playlist
+            }
+            Button("删除歌单", role: .destructive) {
+                localStore.delete(id: playlist.id)
+                if selection == .playlist(playlist.id) { selection = .home }
+                ToastCenter.shared.show("歌单已删除")
             }
         }
     }

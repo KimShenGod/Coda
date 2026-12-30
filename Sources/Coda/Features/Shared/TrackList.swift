@@ -104,6 +104,8 @@ struct TrackRow: View {
     /// Set when the row lives inside a user's own playlist (enables 删除).
     var removableFromPlaylistID: Int?
     var onRemoved: (() -> Void)?
+    /// Handles removal locally instead of calling the platform playlist API.
+    var onRemoveTrack: ((Track) -> Void)?
     var onRecommendationReduced: ((Track) -> Void)?
     var onDeleteFromCloud: ((Track) -> Void)?
     let onPlay: () -> Void
@@ -137,6 +139,7 @@ struct TrackRow: View {
          highlightsTopRanks: Bool = false, showsDuration: Bool = true, showsTrailingActions: Bool = true, showsLikeButton: Bool = true, showsAlbumSubtitle: Bool = false,
          chartRank: Int? = nil, previousChartRank: Int? = nil, chartGrowthRatio: Double? = nil,
          trailingText: String? = nil, removableFromPlaylistID: Int? = nil, onRemoved: (() -> Void)? = nil,
+         onRemoveTrack: ((Track) -> Void)? = nil,
          onRecommendationReduced: ((Track) -> Void)? = nil, onDeleteFromCloud: ((Track) -> Void)? = nil, onPlay: @escaping () -> Void) {
         self.chartGrowthRatio = chartGrowthRatio
         self.chartRank = chartRank
@@ -154,6 +157,7 @@ struct TrackRow: View {
         self.trailingText = trailingText
         self.removableFromPlaylistID = removableFromPlaylistID
         self.onRemoved = onRemoved
+        self.onRemoveTrack = onRemoveTrack
         self.onRecommendationReduced = onRecommendationReduced
         self.onPlay = onPlay
         _downloadState = ObservedObject(wrappedValue: DownloadManager.shared.trackState(for: track.id))
@@ -554,7 +558,8 @@ struct TrackRow: View {
             Button("歌曲相关内容") { openDestination(.qqBrowse(.songRelated(track.id))) }
         }
         let trackProvider = account.provider(for: track)
-        if trackProvider.supportsFavoriteChanges || trackProvider.supports(.playlistTrackAddition) {
+        if trackProvider.supportsFavoriteChanges || trackProvider.supports(.playlistTrackAddition)
+            || !LocalPlaylistStore.shared.playlists.isEmpty {
         Button("收藏…") {
             AddToPlaylistPresenter.shared.track = track
         }
@@ -562,7 +567,13 @@ struct TrackRow: View {
         if let onDeleteFromCloud {
             Button("从云盘中删除", role: .destructive) { onDeleteFromCloud(track) }
         }
-        if let pid = removableFromPlaylistID {
+        if let onRemoveTrack {
+            Button("从歌单中删除", role: .destructive) {
+                onRemoveTrack(track)
+                onRemoved?()
+                ToastCenter.shared.show(String(localized: "已从歌单中删除"))
+            }
+        } else if let pid = removableFromPlaylistID {
             Button("从歌单中删除", role: .destructive) {
                 Task {
                     do {
@@ -912,6 +923,7 @@ struct TrackListView: View {
     var playbackQueue: [Track]?
     var removableFromPlaylistID: Int?
     var onRemoved: ((Track) -> Void)?
+    var onRemoveTrack: ((Track) -> Void)?
     var onDeleteFromCloud: ((Track) -> Void)?
     var recommendationContext: RecommendationContext?
     var onRecommendationReduced: ((Track, Track) -> Void)?
@@ -999,6 +1011,7 @@ struct TrackListView: View {
             trailingText: trailingText?(track),
             removableFromPlaylistID: removableFromPlaylistID,
             onRemoved: { onRemoved?(track) },
+            onRemoveTrack: onRemoveTrack,
             onRecommendationReduced: recommendationContext == nil || recommendationHandler == nil
                 ? nil
                 : { replacement in recommendationHandler?(track, replacement) },

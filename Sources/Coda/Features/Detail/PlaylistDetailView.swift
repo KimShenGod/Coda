@@ -132,7 +132,10 @@ struct PlaylistDetailView: View {
     }
 
     var body: some View {
-        ScrollViewReader { proxy in
+        if playlistID < 0 {
+            LocalPlaylistDetailView(playlistID: playlistID, onDeleted: onDeleted)
+        } else {
+            ScrollViewReader { proxy in
             onlineContent
                 .panelRefresh(key: "playlist:\(playlistID):\(account.libraryRevision):\(downloads.network.isKnown):\(downloads.network.connected)") {
                     await loadPlaylist(force: $0)
@@ -150,6 +153,7 @@ struct PlaylistDetailView: View {
             TextField("歌单名称", text: $playlistName)
             Button("保存") { renamePlaylist() }
             Button("取消", role: .cancel) {}
+        }
         }
     }
 
