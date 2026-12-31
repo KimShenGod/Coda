@@ -617,9 +617,17 @@ final class PluginRuntime: @unchecked Sendable {
                 let options = args.first?.toDictionary() as? [String: Any] ?? [:]
                 let redirect = RedirectControl.Mode(rawValue: options["redirect"] as? String ?? "") ?? .follow
                 let useCookies = options["cookies"] as? Bool ?? true
+                let lane = PluginHostThrottle.laneID(for: request.url)
                 Task { [weak self] in
                     guard let self else { return }
-                    settle(await self.perform(request, body: body, redirect: redirect, cookies: useCookies))
+                    if let lane {
+                        await PluginHostThrottle.shared.acquire(lane)
+                        let result = await self.perform(request, body: body, redirect: redirect, cookies: useCookies)
+                        await PluginHostThrottle.shared.release(lane)
+                        settle(result)
+                    } else {
+                        settle(await self.perform(request, body: body, redirect: redirect, cookies: useCookies))
+                    }
                 }
             case "net.upload":
                 try requirePermission("net")
