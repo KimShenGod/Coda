@@ -135,6 +135,17 @@ struct AppleMusicLyricsColumn: View {
                                 fontSize: fontSize,
                                 viewportHeight: viewport.size.height
                             ) {
+                                #if os(iOS)
+                                // Full-screen lyrics fill the display while the
+                                // controls are stowed. A tap anywhere, a line
+                                // included, brings the controls (progress bar)
+                                // back instead of jumping the song. With them
+                                // up, a line tap seeks to that line as before.
+                                if let lyricsInterface, !lyricsInterface.isVisible {
+                                    lyricsInterface.onInteraction()
+                                    return
+                                }
+                                #endif
                                 seekFeedback = LyricSeekFeedback(
                                     index: index, revision: cursor.seekRevision &+ 1
                                 )
@@ -182,7 +193,9 @@ struct AppleMusicLyricsColumn: View {
                     #if os(iOS)
                     .background {
                         // A background receives only unclaimed taps, which
-                        // toggle the controls. Lyric buttons only seek.
+                        // toggle the controls. A lyric button reveals the
+                        // controls while they are stowed, and only seeks once
+                        // they are on screen.
                         Color.clear
                             .contentShape(Rectangle())
                             .onTapGesture { lyricsInterface?.onInteraction() }
