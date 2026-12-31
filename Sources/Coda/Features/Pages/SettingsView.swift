@@ -11,6 +11,7 @@ enum SettingsPage: Hashable {
     case autoMix
     case customSources
     case songSourceLocks
+    case hiddenPlaylists
     case plugins
     case storage
     case sync
@@ -59,6 +60,7 @@ struct SettingsView: View {
             }
 
             Section {
+                HiddenPlaylistsSettingsLink()
                 SettingsPageLink(page: .storage, title: "存储空间", systemImage: "internaldrive")
                 SyncSettingsLink()
             }
@@ -89,6 +91,7 @@ struct SettingsPageView: View {
         case .autoMix: AutoMixSettingsPage()
         case .customSources: CustomSourcesSettingsPage()
         case .songSourceLocks: SongSourceLocksView()
+        case .hiddenPlaylists: HiddenPlaylistsSettingsPage()
         case .plugins: PluginsView()
         case .storage: StorageSettingsPage()
         case .sync: SyncSettingsPage()
@@ -149,6 +152,18 @@ private struct SongSourceLocksSettingsLink: View {
 }
 
 /// Flags a sync problem, or plugins waiting for approval, that only the page itself can resolve.
+private struct HiddenPlaylistsSettingsLink: View {
+    @ObservedObject private var store = HiddenPlaylistStore.shared
+
+    var body: some View {
+        SettingsPageLink(page: .hiddenPlaylists, title: "已隐藏的平台歌单", systemImage: "eye.slash") {
+            if !store.entries.isEmpty {
+                Text("\(store.entries.count) 个")
+            }
+        }
+    }
+}
+
 private struct SyncSettingsLink: View {
     @ObservedObject private var sync = SyncService.shared
     @ObservedObject private var plugins = PluginManager.shared

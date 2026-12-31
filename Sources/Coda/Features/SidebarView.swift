@@ -372,6 +372,7 @@ struct SidebarView: View {
     private func playlistRow(_ entry: PlaylistEntry) -> some View {
         let playlist = entry.playlist
         let provider = entry.provider
+        let systemPlaylist = PlatformCatalogStore.isSystemPlaylist(playlist.id)
         let iconSize: CGFloat = 24
         return SidebarRow(title: Text(playlist.name), iconSize: iconSize, isSelected: selection == .playlist(playlist.id), highlight: selectionHighlight) {
             selection = .playlist(playlist.id)
@@ -389,14 +390,14 @@ struct SidebarView: View {
                 }
             }
             Divider()
-            if aggregateMode.isCreated(playlist, on: provider), provider.supports(.playlistDeletion), !playlist.isLikedSongsList,
-               !PlatformCatalogStore.isSystemPlaylist(playlist.id) {
-                Button("删除歌单", role: .destructive) {
+            if aggregateMode.isCreated(playlist, on: provider), provider.supports(.playlistDeletion), !playlist.isLikedSongsList {
+                Button(systemPlaylist ? "从 Coda 移除" : "删除歌单", role: .destructive) {
                     Task {
                         do {
                             try await MusicLibrary.deletePlaylist(id: playlist.id)
                             if selection == .playlist(playlist.id) { selection = .home }
                             await account.refreshLibrary()
+                            ToastCenter.shared.show(systemPlaylist ? "已从 Coda 移除" : "歌单已删除")
                         } catch { ToastCenter.shared.show("删除失败：\(error.localizedDescription)") }
                     }
                 }

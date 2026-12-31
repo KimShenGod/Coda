@@ -509,15 +509,21 @@ extension ScriptPlatform: PlatformFavorites, PlatformPlaylistEditing, PlatformPl
     }
 
     func deletePlaylist(id: Int) async throws {
-        // Kugou's 「默认收藏」 answers "ok" to a delete request and then keeps
-        // listing the playlist; refuse it here instead of pretending it worked.
-        guard !PlatformCatalogStore.isSystemPlaylist(id) else { throw MusicProviderError.systemPlaylist }
         let item = try catalogPlaylist(id)
-        _ = try await checked("mutations@1", "deletePlaylist", PluginModels.json(item))
-        store.catalog.pendingCreated?[item.id] = nil
-        store.catalog.playlists[id] = nil
-        store.persist()
+        if PlatformCatalogStore.isSystemPlaylist(id) {
+            // The platform will not delete its built-in list (Kugou's 「默认收藏」
+            // even answers the delete call with success and keeps listing it).
+            // Honour the removal inside Coda instead: hide it on this device.
+            HiddenPlaylistStore.shared.hide(id: id, name: item.name, provider: provider)
+        } else {
+            _ = try await checked("mutations@1", "deletePlaylist", PluginModels.json(item))
+            store.catalog.pendingCreated?[item.id] = nil
+            store.catalog.playlists[id] = nil
+            store.persist()
+            HiddenPlaylistStore.shared.hide(id: id, name: item.name, provider: provider)
+        }
         AccountStore.shared.removeCreatedPlaylist(id: id)
+        SidebarResources.libraryChanged()
     }
 
     func renamePlaylist(id: Int, name: String) async throws -> String {

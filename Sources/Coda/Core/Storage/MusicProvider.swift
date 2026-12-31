@@ -109,12 +109,11 @@ final class MusicProviderContext: @unchecked Sendable {
 }
 
 enum MusicProviderError: LocalizedError {
-    case unsupported, missingTrack, systemPlaylist, storage(OSStatus)
+    case unsupported, missingTrack, storage(OSStatus)
     var errorDescription: String? {
         switch self {
         case .unsupported: return "当前音乐平台暂不支持此功能"
         case .missingTrack: return "歌曲来源信息已失效，请重新加载歌单或搜索"
-        case .systemPlaylist: return "这是平台的系统歌单，无法删除"
         case .storage(let code): return "账号凭证保存失败（\(code)）"
         }
     }

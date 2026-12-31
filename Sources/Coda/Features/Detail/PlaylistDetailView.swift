@@ -150,10 +150,14 @@ struct PlaylistDetailView: View {
         .phoneCoverFlow(title: displayedDetail?.name ?? "", tracks: model.loadedScope == account.offlineScope ? playable : [],
                         isLoading: model.isLoading, cover: displayedDetail?.coverURL, source: displayedDetail?.playSource ?? .playlist(playlistID),
                         context: displayedDetail.map { .playlist(id: playlistID, name: $0.name) })
-        .confirmationDialog("删除歌单？", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("删除歌单", role: .destructive) { deletePlaylist() }
+        .confirmationDialog(isSystemPlaylist ? "从 Coda 移除歌单？" : "删除歌单？", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button(isSystemPlaylist ? "移除" : "删除歌单", role: .destructive) { deletePlaylist() }
             Button("取消", role: .cancel) {}
-        } message: { Text("歌单将从当前音乐账户中删除。") }
+        } message: {
+            Text(isSystemPlaylist
+                 ? "「\(displayedDetail?.name ?? "")」是\(provider.name)的内置歌单，平台不允许删除；确定后将从 Coda 中隐藏，可在设置里恢复。"
+                 : "歌单将从当前音乐账户中删除。")
+        }
         .alert("重命名歌单", isPresented: $showRename) {
             TextField("歌单名称", text: $playlistName)
             Button("保存") { renamePlaylist() }
@@ -179,14 +183,15 @@ struct PlaylistDetailView: View {
     }
 
     private func deletePlaylist() {
-        guard !isDeleting, isOwnPlaylist, !isLikedPlaylist, !isSystemPlaylist else { return }
+        guard !isDeleting, isOwnPlaylist, !isLikedPlaylist else { return }
         isDeleting = true
+        let removingSystemList = isSystemPlaylist
         Task {
             defer { isDeleting = false }
             do {
                 try await MusicLibrary.deletePlaylist(id: playlistID)
                 await account.refreshLibrary()
-                ToastCenter.shared.show("歌单已删除")
+                ToastCenter.shared.show(removingSystemList ? "已从 Coda 移除" : "歌单已删除")
                 if let onDeleted { onDeleted() } else { dismiss() }
             } catch { ToastCenter.shared.show("删除失败：\(error.localizedDescription)") }
         }
@@ -380,8 +385,8 @@ struct PlaylistDetailView: View {
                 }
                 .disabled(isRenaming || isDeleting)
             }
-            if isOwnPlaylist, !isLikedPlaylist, !isSystemPlaylist, provider.supports(.playlistDeletion) {
-                Button("删除歌单", role: .destructive) { confirmDelete = true }
+            if isOwnPlaylist, !isLikedPlaylist, provider.supports(.playlistDeletion) {
+                Button(isSystemPlaylist ? "从 Coda 移除" : "删除歌单", role: .destructive) { confirmDelete = true }
                     .disabled(isDeleting)
             }
             Menu {

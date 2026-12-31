@@ -266,12 +266,15 @@ final class AggregateMode: ObservableObject {
     }
 
     /// A platform's whole library: 「我喜欢」 first, then created, then saved playlists.
+    /// Lists the listener removed from Coda stay out until restored in Settings.
     func playlists(of provider: MusicProvider) -> [PlaylistSummary] {
         let all = provider == account.provider ? account.userPlaylists : libraries[provider]?.playlists ?? []
         let liked = provider == account.provider ? account.likedSongsPlaylist?.id : all.first(where: \.isLikedSongsList)?.id
-        return all.filter { $0.id == liked }
-            + all.filter { $0.id != liked && isCreated($0, on: provider) }
-            + all.filter { $0.id != liked && !isCreated($0, on: provider) }
+        let hidden = HiddenPlaylistStore.shared
+        let visible = all.filter { $0.id == liked || !hidden.isHidden($0.id) }
+        return visible.filter { $0.id == liked }
+            + visible.filter { $0.id != liked && isCreated($0, on: provider) }
+            + visible.filter { $0.id != liked && !isCreated($0, on: provider) }
     }
 
     func isCreated(_ playlist: PlaylistSummary, on provider: MusicProvider) -> Bool {

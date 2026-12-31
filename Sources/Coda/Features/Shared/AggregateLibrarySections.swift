@@ -392,11 +392,15 @@ struct AggregateLibrarySections: View {
                                                      set: { if !$0 { removing = nil } }),
                                 titleVisibility: .visible,
                                 presenting: removing) { entry in
-                Button(isOwn(entry) ? "删除歌单" : "取消收藏", role: .destructive) { remove(entry) }
+                Button(isSystemPlaylist(entry) ? "移除" : (isOwn(entry) ? "删除歌单" : "取消收藏"), role: .destructive) { remove(entry) }
                 Button("取消", role: .cancel) {}
             } message: { entry in
-                Text(isOwn(entry) ? "「\(entry.playlist.name)」将从\(entry.provider.name)账号中删除。"
-                                  : "「\(entry.playlist.name)」将从\(entry.provider.name)的收藏中移除。")
+                if isSystemPlaylist(entry) {
+                    Text("「\(entry.playlist.name)」是\(entry.provider.name)的内置歌单，平台不允许删除；确定后将从 Coda 中隐藏，可在设置里恢复。")
+                } else {
+                    Text(isOwn(entry) ? "「\(entry.playlist.name)」将从\(entry.provider.name)账号中删除。"
+                                      : "「\(entry.playlist.name)」将从\(entry.provider.name)的收藏中移除。")
+                }
             }
             // Each platform's shelf says its own failure.
             if layout == .merged { failures }
@@ -510,8 +514,11 @@ struct AggregateLibrarySections: View {
     }
 
     private func canDelete(_ entry: LibraryPlaylistEntry) -> Bool {
-        isOwn(entry) && !isLiked(entry) && !PlatformCatalogStore.isSystemPlaylist(entry.playlist.id)
-            && entry.provider.supports(.playlistDeletion)
+        isOwn(entry) && !isLiked(entry) && entry.provider.supports(.playlistDeletion)
+    }
+
+    private func isSystemPlaylist(_ entry: LibraryPlaylistEntry) -> Bool {
+        PlatformCatalogStore.isSystemPlaylist(entry.playlist.id)
     }
 
     private func canUnsubscribe(_ entry: LibraryPlaylistEntry) -> Bool {
@@ -519,7 +526,8 @@ struct AggregateLibrarySections: View {
     }
 
     private func removalTitle(_ entry: LibraryPlaylistEntry) -> String {
-        isOwn(entry) ? String(localized: "删除歌单？") : String(localized: "取消收藏歌单？")
+        if isSystemPlaylist(entry) { return String(localized: "从 Coda 移除歌单？") }
+        return isOwn(entry) ? String(localized: "删除歌单？") : String(localized: "取消收藏歌单？")
     }
 
     @ViewBuilder
@@ -539,7 +547,7 @@ struct AggregateLibrarySections: View {
         }
         if canDelete(entry) {
             Button(role: .destructive) { removing = entry } label: {
-                Label("删除歌单", systemImage: "trash")
+                Label(isSystemPlaylist(entry) ? "从 Coda 移除" : "删除歌单", systemImage: "trash")
             }
         } else if canUnsubscribe(entry) {
             Button(role: .destructive) { removing = entry } label: {
@@ -567,6 +575,7 @@ struct AggregateLibrarySections: View {
 
     private func remove(_ entry: LibraryPlaylistEntry) {
         let deleting = isOwn(entry)
+        let system = isSystemPlaylist(entry)
         Task {
             do {
                 try await MusicProviderContext.scope(entry.provider) {
@@ -576,7 +585,8 @@ struct AggregateLibrarySections: View {
                         try await MusicLibrary.subscribePlaylist(id: entry.playlist.id, subscribe: false)
                     }
                 }
-                ToastCenter.shared.show(deleting ? String(localized: "歌单已删除") : String(localized: "已取消收藏"))
+                ToastCenter.shared.show(system ? String(localized: "已从 Coda 移除")
+                                              : (deleting ? String(localized: "歌单已删除") : String(localized: "已取消收藏")))
                 await reloadLibrary(of: entry.provider)
             } catch is CancellationError {
             } catch {
