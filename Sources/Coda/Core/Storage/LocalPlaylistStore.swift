@@ -227,19 +227,33 @@ struct LocalPlaylistArtwork: View {
     var iconSize: CGFloat? = nil
     var cornerRadius: CGFloat = 9
 
+    /// Collects up to four distinct cover URLs with a plain eager loop.
+    ///
+    /// Do NOT rewrite this as `tracks.lazy.compactMap { … }.filter { … }.prefix(4)`:
+    /// the lazy chain closes over `seen` (a side effect in the predicate), and
+    /// `prefix(_:)` evaluates `startIndex` twice (once for the offset, once when
+    /// forming the resulting slice). The second evaluation re-runs the predicate
+    /// against the already-mutated `seen`, so the slice's lower bound lands past
+    /// its upper bound and the app traps in `Collection.prefix(_:)` as soon as a
+    /// playlist has five or more distinct covers. That crashed the library grid
+    /// on launch (crash loop) after 0.1.11 introduced the lazy version.
     private var coverURLs: [URL] {
         var seen = Set<String>()
-        return Array(tracks.lazy
-            .compactMap { track -> URL? in
-                if let pic = track.album.picUrl, !pic.isEmpty,
-                   let url = pic.resizedImageURL(256) {
-                    return url
-                }
+        var urls: [URL] = []
+        for track in tracks {
+            if urls.count >= 4 { break }
+            let url: URL?
+            if let pic = track.album.picUrl, !pic.isEmpty,
+               let resized = pic.resizedImageURL(256) {
+                url = resized
+            } else {
                 // Some plugin/platform tracks only carry the cover on ProviderSong.
-                return track.platformSong?.coverURL
+                url = track.platformSong?.coverURL
             }
-            .filter { seen.insert($0.absoluteString).inserted }
-            .prefix(4))
+            guard let url, seen.insert(url.absoluteString).inserted else { continue }
+            urls.append(url)
+        }
+        return urls
     }
 
     var body: some View {
