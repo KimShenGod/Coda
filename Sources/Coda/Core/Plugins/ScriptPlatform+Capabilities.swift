@@ -79,6 +79,8 @@ extension ScriptPlatform: PlatformSongCatalog {
 
 extension ScriptPlatform: PlatformSearching, PlatformLikedSongs, PlatformRecentPlays, PlatformSearchKeywords {
     func search(_ keyword: String, kind: SearchKind, limit: Int, offset: Int) async throws -> SearchPage {
+        let key = PluginSearchGate.Key(keyword: keyword, kind: kind, limit: limit, offset: offset)
+        if let cached = searchGate.cached(key) { return cached }
         let arguments: [JSONValue] = [.string(keyword), .number(Double(limit)), .number(Double(offset))]
         func page(_ member: String) async throws -> (JSONValue, Int?) {
             let ticket = MusicProviderContext.shared.ticket
@@ -88,29 +90,42 @@ extension ScriptPlatform: PlatformSearching, PlatformLikedSongs, PlatformRecentP
             try MusicProviderContext.shared.check(ticket)
             return (value, value["total"]?.int)
         }
+        // A merged search fans out four kinds at once; send them one at a
+        // time with a gap and reuse recent answers so the platform's search
+        // endpoint is not pushed into its rate-limit cooldown.
+        await searchGate.acquire()
+        defer { searchGate.release() }
+        if let cached = searchGate.cached(key) { return cached }
+        try Task.checkCancellation()
+        let result: SearchPage
         switch kind {
         case .songs:
             let (value, total) = try await page("searchSongs")
-            return .init(songs: try tracks(value), albums: nil, artists: nil, playlists: nil,
-                         songCount: total, albumCount: nil, artistCount: nil, playlistCount: nil)
+            result = .init(songs: try tracks(value), albums: nil, artists: nil, playlists: nil,
+                           songCount: total, albumCount: nil, artistCount: nil, playlistCount: nil)
         case .albums:
             let (value, total) = try await page("searchAlbums")
-            return .init(songs: nil, albums: try store.registerProviderAlbums(PluginModels.albums(value, provider: provider), provider: provider),
-                         artists: nil, playlists: nil, songCount: nil, albumCount: total, artistCount: nil, playlistCount: nil)
+            result = .init(songs: nil, albums: try store.registerProviderAlbums(PluginModels.albums(value, provider: provider), provider: provider),
+                           artists: nil, playlists: nil, songCount: nil, albumCount: total, artistCount: nil, playlistCount: nil)
         case .artists:
             let (value, total) = try await page("searchArtists")
-            return .init(songs: nil, albums: nil,
-                         artists: try store.registerProviderArtists(PluginModels.artists(value, provider: provider), provider: provider),
-                         playlists: nil, songCount: nil, albumCount: nil, artistCount: total, playlistCount: nil)
+            result = .init(songs: nil, albums: nil,
+                           artists: try store.registerProviderArtists(PluginModels.artists(value, provider: provider), provider: provider),
+                           playlists: nil, songCount: nil, albumCount: nil, artistCount: total, playlistCount: nil)
         case .playlists:
             let (value, total) = try await page("searchPlaylists")
-            return .init(songs: nil, albums: nil, artists: nil, playlists: try summaries(value),
-                         songCount: nil, albumCount: nil, artistCount: nil, playlistCount: total)
+            result = .init(songs: nil, albums: nil, artists: nil, playlists: try summaries(value),
+                           songCount: nil, albumCount: nil, artistCount: nil, playlistCount: total)
         }
+        searchGate.remember(result, for: key)
+        return result
     }
 
     func searchKeywords(for keyword: String, limit: Int) async throws -> [String] {
         guard has("search@1", "suggestions") else { return [] }
+        await searchGate.acquire()
+        defer { searchGate.release() }
+        try Task.checkCancellation()
         let value = try await call("search@1", "suggestions", .string(keyword), .number(Double(limit)))
         return SearchKeywords.unique(PluginModels.items(value).compactMap(\.string), excluding: keyword, limit: limit)
     }

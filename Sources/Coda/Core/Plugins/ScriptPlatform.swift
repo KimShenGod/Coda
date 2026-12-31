@@ -12,6 +12,8 @@ final class ScriptPlatform: MusicPlatform {
     let runtime: PluginRuntime
     let source: PluginManifest.Source
     let manifest: PluginManifest
+    /// Paces and caches this platform's search calls; see `PluginSearchGate`.
+    let searchGate = PluginSearchGate()
     private(set) var registration: PluginSourceRegistration
     private let descriptorBox: DescriptorBox
     private let fingerprintBox = FingerprintBox()

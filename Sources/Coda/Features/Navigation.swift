@@ -681,7 +681,24 @@ final class PlayerChromeState: ObservableObject {
 /// floating player bar.
 struct PlayerClearanceSpacer: View {
     @Environment(\.compactWindowLayout) private var compactWindowLayout
+    #if os(iOS)
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    #endif
     @ObservedObject private var player = PlayerChromeState.shared
+    @ObservedObject private var settings = SettingsManager.shared
+
+    /// The fused bottom bar is our own overlay, not a system tab bar, so it
+    /// never expands the scroll view's content inset; pages must leave room.
+    private var usesCustomBottomBar: Bool {
+        #if os(iOS)
+        if UIDevice.current.userInterfaceIdiom == .pad { return false }
+        if verticalSizeClass == .compact { return false }
+        if #available(iOS 26.0, *) { return settings.fusedBottomBarEnabled }
+        return true
+        #else
+        return false
+        #endif
+    }
 
     var body: some View {
         if compactWindowLayout {
@@ -690,13 +707,15 @@ struct PlayerClearanceSpacer: View {
         #if os(iOS)
         if UIDevice.current.userInterfaceIdiom == .pad {
             Color.clear.frame(height: Theme.Layout.scrollBreathingMargin)
-        } else if #available(iOS 26.0, *) {
-            // On iOS 26+, the native TabView bottom accessory automatically
-            // expands the content safe area insets; keep only the breathing margin.
+        } else if !usesCustomBottomBar {
+            // On iOS 26+ without the fused bar, the native TabView bottom
+            // accessory expands the content safe area insets itself; keep
+            // only the breathing margin.
             Color.clear.frame(height: Theme.Layout.scrollBreathingMargin)
         } else {
-            // On iOS < 26, customTabInterface floats above content and requires
-            // explicit bottom clearance.
+            // An app-drawn bottom bar (the fused bar on any iOS, and the
+            // custom tab interface on iOS < 26) floats above content and
+            // needs explicit clearance in the scroll content.
             Color.clear.frame(
                 height: player.hasCurrentTrack
                     ? Theme.Layout.FloatingChrome.fullChromeClearance

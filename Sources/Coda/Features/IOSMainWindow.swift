@@ -1103,11 +1103,14 @@ public struct IOSMainWindow: View {
         if isPhoneLandscape {
             customTabInterface
         } else {
+            // Pages clear this custom bar the same explicit way they cleared
+            // the legacy custom tab interface: `PlayerClearanceSpacer` adds
+            // the bottom clearance in scroll content. The bar has no system
+            // tab/accessory container, so no automatic content inset exists
+            // for it and a `safeAreaInset` here did not reach the pages'
+            // scroll views — the last playlist row's titles stayed under it.
             ZStack(alignment: .bottom) {
                 customTabInterface
-                    .safeAreaInset(edge: .bottom, spacing: 0) {
-                        Color.clear.frame(height: Theme.Layout.FloatingChrome.fullChromeClearance)
-                    }
                 FusedBottomBar(selection: tabSelection,
                                onReselect: popToRoot,
                                transitionNamespace: nowPlayingTransition)

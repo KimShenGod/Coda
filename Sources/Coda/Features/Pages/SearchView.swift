@@ -334,9 +334,6 @@ struct SearchView: View {
     @State private var searchKeywords: [String] = []
     @FocusState private var searchFocused: Bool
     @Binding private var focusRequested: Bool
-    #if os(iOS)
-    @Environment(\.iPadChrome) private var iPadChrome
-    #endif
 
     init(query: String, focusRequested: Binding<Bool> = .constant(false)) {
         _focusRequested = focusRequested
@@ -349,9 +346,9 @@ struct SearchView: View {
         .onSubmit(of: .search) {
             session.setQuery(searchText)
             #if os(iOS)
-            if UIDevice.current.userInterfaceIdiom == .pad, iPadChrome == .legacy {
-                searchFocused = false
-            }
+            // The keyboard's search key finishes the search and puts the
+            // keyboard away on every layout, not only the legacy iPad one.
+            searchFocused = false
             #endif
         }
         .onChange(of: searchText) { newValue in
@@ -427,6 +424,17 @@ struct SearchView: View {
         .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("iPadSearchBar")
+        #if os(iOS)
+        // A visible way out of the keyboard besides the search key: a 完成
+        // button above it. Scrolling the page also dismisses it immediately.
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("完成") { searchFocused = false }
+                    .accessibilityIdentifier("dismissSearchKeyboard")
+            }
+        }
+        #endif
         .task(id: focusRequested) {
             guard focusRequested else { return }
             // Only a sidebar click requests focus. Consume it once the field is
@@ -493,6 +501,9 @@ struct SearchView: View {
             .appTabRootTitleLift()
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        #if os(iOS)
+        .scrollDismissesKeyboard(.immediately)
+        #endif
     }
 
     /// Shared scrolling gives the row room for a finger's contact radius on
