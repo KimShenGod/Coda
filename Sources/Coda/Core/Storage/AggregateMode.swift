@@ -265,13 +265,20 @@ final class AggregateMode: ObservableObject {
         isEnabled(provider) && gate.accepts(ticket) && libraries[provider]?.userID == userID
     }
 
+    /// Every playlist a platform returned, ignoring the hide switches in Settings.
+    func allPlaylists(of provider: MusicProvider) -> [PlaylistSummary] {
+        provider == account.provider ? account.userPlaylists : libraries[provider]?.playlists ?? []
+    }
+
     /// A platform's whole library: 「我喜欢」 first, then created, then saved playlists.
-    /// Lists the listener removed from Coda stay out until restored in Settings.
+    /// Playlists hidden one by one, by platform, or all at once stay out until
+    /// restored in Settings.
     func playlists(of provider: MusicProvider) -> [PlaylistSummary] {
-        let all = provider == account.provider ? account.userPlaylists : libraries[provider]?.playlists ?? []
-        let liked = provider == account.provider ? account.likedSongsPlaylist?.id : all.first(where: \.isLikedSongsList)?.id
         let hidden = HiddenPlaylistStore.shared
-        let visible = all.filter { $0.id == liked || !hidden.isHidden($0.id) }
+        guard !hidden.hidesPlaylists(of: provider) else { return [] }
+        let all = allPlaylists(of: provider)
+        let liked = provider == account.provider ? account.likedSongsPlaylist?.id : all.first(where: \.isLikedSongsList)?.id
+        let visible = all.filter { !hidden.isHidden($0.id) }
         return visible.filter { $0.id == liked }
             + visible.filter { $0.id != liked && isCreated($0, on: provider) }
             + visible.filter { $0.id != liked && !isCreated($0, on: provider) }

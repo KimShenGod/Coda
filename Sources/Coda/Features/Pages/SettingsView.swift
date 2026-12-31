@@ -156,8 +156,12 @@ private struct HiddenPlaylistsSettingsLink: View {
     @ObservedObject private var store = HiddenPlaylistStore.shared
 
     var body: some View {
-        SettingsPageLink(page: .hiddenPlaylists, title: "已隐藏的平台歌单", systemImage: "eye.slash") {
-            if !store.entries.isEmpty {
+        SettingsPageLink(page: .hiddenPlaylists, title: "隐藏平台歌单", systemImage: "eye.slash") {
+            if store.hidesAllPlatformPlaylists {
+                Text("已全部隐藏")
+            } else if !store.hiddenProviders.isEmpty {
+                Text("隐藏 \(store.hiddenProviders.count) 个平台")
+            } else if !store.entries.isEmpty {
                 Text("\(store.entries.count) 个")
             }
         }
