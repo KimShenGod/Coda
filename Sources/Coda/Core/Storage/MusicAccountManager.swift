@@ -58,6 +58,18 @@ final class MusicAccountManager: ObservableObject {
     private init() {
         if let data = ProviderCredentialDefaults.shared.data(forKey: key), let saved = try? JSONDecoder().decode([MusicAccount].self, from: data) { accounts = saved }
     }
+
+    /// Retries reading the saved accounts when the launch read ran while the
+    /// keychain was unavailable (for example right after a reboot), which
+    /// otherwise leaves every saved account missing for the whole process.
+    func reloadSavedAccountsIfEmpty() {
+        guard accounts.isEmpty,
+              let data = ProviderCredentialDefaults.shared.data(forKey: key),
+              let saved = try? JSONDecoder().decode([MusicAccount].self, from: data),
+              !saved.isEmpty else { return }
+        accounts = saved
+        RunLog.info(.account, "已重新载入 \(saved.count) 个已保存账号")
+    }
     var currentID: String? {
         let account = AccountStore.shared
         guard account.isLoggedIn else { return nil }

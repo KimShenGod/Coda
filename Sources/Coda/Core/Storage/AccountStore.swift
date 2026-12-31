@@ -140,6 +140,9 @@ final class AccountStore: ObservableObject {
     /// Called at launch and after login succeeds.
     func bootstrap() async {
         // Plugin platforms register first, so their saved logins restore.
+        // A keychain that was still locked during launch may have hidden the
+        // saved accounts; ask again now that the app is in the foreground.
+        MusicAccountManager.shared.reloadSavedAccountsIfEmpty()
         await PluginManager.shared.bootstrap()
         observeLibraryNetwork()
         // Adopting another base account bootstraps that one instead.

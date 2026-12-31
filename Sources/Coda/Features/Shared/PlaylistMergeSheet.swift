@@ -509,16 +509,25 @@ struct PlaylistMergeSheet: View {
 
     private func commit(_ preview: Preview) {
         let merged = preview.mergedTracks
-        if preview.targetID == 0 {
-            let item = LocalPlaylistStore.shared.create(name: preview.name, tracks: merged)
-            ToastCenter.shared.show(String(localized: "已创建「\(item.name)」，共 \(merged.count) 首"))
-        } else if LocalPlaylistStore.shared.replaceTracks(id: preview.targetID, with: merged) {
-            ToastCenter.shared.show(String(localized: "已合并到\(preview.targetTitle)，共 \(merged.count) 首"))
-        } else {
-            ToastCenter.shared.show(String(localized: "目标自建歌单已不存在"))
-            phase = .picking
-            return
-        }
+        let targetID = preview.targetID
+        let name = preview.name
+        let targetTitle = preview.targetTitle
+        RunLog.info(.library, "合并歌单确认：目标\(targetID == 0 ? "新建自建歌单" : "已有歌单 \(targetID)")，\(merged.count) 首")
+        // Close the sheet first: creating a playlist publishes a change that
+        // rebuilds the library list, and doing that while this sheet is still
+        // being dismissed put both large SwiftUI updates in one render pass.
         dismiss()
+        Task { @MainActor in
+            if targetID == 0 {
+                let item = LocalPlaylistStore.shared.create(name: name, tracks: merged)
+                RunLog.info(.library, "合并创建自建歌单「\(item.name)」：\(merged.count) 首")
+                ToastCenter.shared.show(String(localized: "已创建「\(item.name)」，共 \(merged.count) 首"))
+            } else if LocalPlaylistStore.shared.replaceTracks(id: targetID, with: merged) {
+                RunLog.info(.library, "合并写入自建歌单 \(targetID)：\(merged.count) 首")
+                ToastCenter.shared.show(String(localized: "已合并到\(targetTitle)，共 \(merged.count) 首"))
+            } else {
+                ToastCenter.shared.show(String(localized: "目标自建歌单已不存在"))
+            }
+        }
     }
 }

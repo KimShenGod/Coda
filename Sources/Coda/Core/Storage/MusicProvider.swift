@@ -144,8 +144,14 @@ final class ProviderCredentialDefaults {
         let status = SecItemCopyMatching(q as CFDictionary, &result)
         lastError = status == errSecSuccess ? nil : status
         let data = status == errSecSuccess ? result as? Data : nil
-        attemptedReads.insert(key)
-        cachedCredentials[key] = data
+        // Only definitive answers are remembered. A transient failure — a
+        // keychain that is still locked during a background or post-reboot
+        // launch — must not turn into a permanent "no credentials" for the
+        // rest of this process, or every saved account and session vanishes.
+        if status == errSecSuccess || status == errSecItemNotFound {
+            attemptedReads.insert(key)
+            cachedCredentials[key] = data
+        }
         return data
     }
     func dictionary(forKey key: String) -> [String: Any]? {

@@ -41,6 +41,10 @@ final class LocalPlaylistStore: ObservableObject {
 
     @Published private(set) var playlists: [LocalPlaylist] = []
     private let fileURL: URL
+    /// Encoding and writing happen off the main thread. A merged playlist can
+    /// hold thousands of songs, and encoding the whole store synchronously on
+    /// the main actor froze the app when the playlist was created.
+    private let writeQueue = DispatchQueue(label: "wow.caicai.coda.local-playlists.write", qos: .utility)
 
     init(fileURL: URL = CodaPaths.applicationSupport.appendingPathComponent("localPlaylists.json", isDirectory: false)) {
         self.fileURL = fileURL
@@ -138,13 +142,43 @@ final class LocalPlaylistStore: ObservableObject {
     }
 
     private func load() {
-        guard let data = try? Data(contentsOf: fileURL),
-              let decoded = try? JSONDecoder().decode([LocalPlaylist].self, from: data) else { return }
+        guard let data = try? Data(contentsOf: fileURL) else { return }
+        let decoder = JSONDecoder()
+        if let decoded = try? decoder.decode([LocalPlaylist].self, from: data) {
+            adopt(decoded, needsSave: false)
+            return
+        }
+        // One unreadable entry must not hide every playlist: decode one by
+        // one, keep what can be read, and archive the original bytes before
+        // any later save replaces the file.
+        archiveUnreadable(data)
+        let salvaged = Self.salvage(data, decoder: decoder)
+        guard !salvaged.isEmpty else { return }
+        adopt(salvaged, needsSave: true)
+    }
+
+    private nonisolated static func salvage(_ data: Data, decoder: JSONDecoder) -> [LocalPlaylist] {
+        guard let raw = (try? JSONSerialization.jsonObject(with: data)) as? [Any] else { return [] }
+        return raw.compactMap { element in
+            guard let itemData = try? JSONSerialization.data(withJSONObject: element) else { return nil }
+            return try? decoder.decode(LocalPlaylist.self, from: itemData)
+        }
+    }
+
+    private func archiveUnreadable(_ data: Data) {
+        let stamp = Int(Date().timeIntervalSince1970)
+        let archive = fileURL.deletingLastPathComponent()
+            .appendingPathComponent("localPlaylists.unreadable-\(stamp).json")
+        try? data.write(to: archive, options: .atomic)
+        RunLog.warning(.storage, "自建歌单文件存在无法读取的内容，原文件已另存为 \(archive.lastPathComponent)（\(data.count) 字节）")
+    }
+
+    private func adopt(_ decoded: [LocalPlaylist], needsSave: Bool) {
         // Move 0.1.8's -1/-2 IDs into the reserved range on first launch so
         // they cannot collide with plugin playlists that also use negative IDs.
         var nextID = min(Self.reservedIDFloor,
                          (decoded.filter { Self.isLocalID($0.id) }.map(\.id).min() ?? Self.reservedIDFloor + 1) - 1)
-        var migrated = false
+        var migrated = needsSave
         var items: [LocalPlaylist] = []
         for item in decoded where item.id < 0 {
             var migratedItem = item
@@ -160,13 +194,26 @@ final class LocalPlaylistStore: ObservableObject {
     }
 
     private func save() {
-        guard let data = try? JSONEncoder().encode(playlists) else { return }
-        do {
-            try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(),
-                                                    withIntermediateDirectories: true)
-            try data.write(to: fileURL, options: .atomic)
-        } catch {
-            // Local playlists are best-effort; keep the in-memory state usable.
+        let snapshot = playlists
+        let url = fileURL
+        let started = Date()
+        writeQueue.async {
+            let encoded: Data
+            do {
+                encoded = try JSONEncoder().encode(snapshot)
+            } catch {
+                RunLog.error(.storage, "自建歌单保存失败：无法编码（\(snapshot.count) 个歌单）：\(error.localizedDescription)")
+                return
+            }
+            do {
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
+                                                        withIntermediateDirectories: true)
+                try encoded.write(to: url, options: .atomic)
+                let ms = Int(Date().timeIntervalSince(started) * 1000)
+                RunLog.info(.storage, "已保存 \(snapshot.count) 个自建歌单（\(encoded.count / 1024) KB，\(ms) ms）")
+            } catch {
+                RunLog.error(.storage, "自建歌单保存失败：\(error.localizedDescription)")
+            }
         }
     }
 }
