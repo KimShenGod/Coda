@@ -120,6 +120,16 @@ final class LocalPlaylistStore: ObservableObject {
         return added
     }
 
+    /// Replaces a playlist's songs in place; used when a merge folds into an
+    /// existing local playlist. Returns false when the playlist is gone.
+    @discardableResult
+    func replaceTracks(id: Int, with tracks: [Track]) -> Bool {
+        guard let index = playlists.firstIndex(where: { $0.id == id }) else { return false }
+        playlists[index].tracks = tracks
+        save()
+        return true
+    }
+
     func remove(_ track: Track, from playlistID: Int) {
         guard let index = playlists.firstIndex(where: { $0.id == playlistID }) else { return }
         let key = LocalTrackKey(track)

@@ -245,6 +245,7 @@ struct AggregateLibrarySections: View {
     @State private var localName = ""
     @State private var renamingLocal: LocalPlaylist?
     @State private var renameLocalText = ""
+    @State private var showMerge = false
 
     private var inset: CGFloat { insetsHeaders ? Theme.Layout.contentInset : 0 }
 
@@ -259,6 +260,18 @@ struct AggregateLibrarySections: View {
             HStack {
                 SectionHeader(title: "自建歌单", subtitle: "可混合所有平台的歌曲")
                 Spacer(minLength: 4)
+                Button {
+                    showMerge = true
+                } label: {
+                    Image(systemName: "arrow.triangle.merge")
+                        .font(.system(size: 16, weight: .medium))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("合并歌单")
+                .help("合并歌单并去重")
                 Button {
                     localName = ""
                     creatingLocal = true
@@ -330,6 +343,9 @@ struct AggregateLibrarySections: View {
                 ToastCenter.shared.show("歌单已重命名")
             }
             Button("取消", role: .cancel) {}
+        }
+        .sheet(isPresented: $showMerge) {
+            PlaylistMergeSheet()
         }
     }
 

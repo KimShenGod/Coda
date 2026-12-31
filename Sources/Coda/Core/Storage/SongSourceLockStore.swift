@@ -97,15 +97,22 @@ final class SongSourceLockStore: ObservableObject {
         load()
     }
 
-    /// The lock for `track`, allowing a 2-second duration difference between
-    /// platforms' metadata for the same recording.
-    func locked(for track: Track) -> LockedSongSource? {
+    /// The stored lock for `track` (allowing a 2-second duration difference
+    /// between platforms' metadata for the same recording), with the label
+    /// captured when it was locked.
+    func entry(for track: Track) -> SongSourceLockEntry? {
         let key = SongSourceKey(track: track)
-        if let exact = entries.first(where: { $0.key == key }) { return exact.source }
+        if let exact = entries.first(where: { $0.key == key }) { return exact }
         return entries.first {
             $0.key.title == key.title && $0.key.artist == key.artist
                 && abs($0.key.duration - key.duration) <= 2
-        }?.source
+        }
+    }
+
+    /// The lock for `track`, allowing a 2-second duration difference between
+    /// platforms' metadata for the same recording.
+    func locked(for track: Track) -> LockedSongSource? {
+        entry(for: track)?.source
     }
 
     func isLocked(_ track: Track) -> Bool { locked(for: track) != nil }

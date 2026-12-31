@@ -14,6 +14,7 @@ struct LocalPlaylistDetailView: View {
     @State private var showRename = false
     @State private var renameText = ""
     @State private var confirmDelete = false
+    @State private var showMerge = false
     @Environment(\.dismiss) private var dismiss
 
     private var playlist: LocalPlaylist? { store.playlist(id: playlistID) }
@@ -111,6 +112,11 @@ struct LocalPlaylistDetailView: View {
 
     private func moreMenu(_ playlist: LocalPlaylist) -> some View {
         Menu {
+            Button {
+                showMerge = true
+            } label: {
+                Label("合并歌单…", systemImage: "arrow.triangle.merge")
+            }
             Button("重命名歌单") {
                 renameText = playlist.name
                 showRename = true
@@ -127,6 +133,9 @@ struct LocalPlaylistDetailView: View {
             } label: { Label("排序方式", systemImage: "arrow.up.arrow.down") }
         } label: {
             PlaylistMoreLabel()
+        }
+        .sheet(isPresented: $showMerge) {
+            PlaylistMergeSheet(preselected: [MergePlaylistCandidate(local: playlist)])
         }
         .accessibilityLabel("更多操作")
         .accessibilityIdentifier("playlistMoreActions")

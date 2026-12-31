@@ -63,6 +63,7 @@ struct PlaylistDetailView: View {
     @State private var showRename = false
     @State private var isRenaming = false
     @State private var playlistName = ""
+    @State private var showMerge = false
     @Environment(\.dismiss) private var dismiss
     @State private var searchFocused = false
     #if os(iOS)
@@ -354,6 +355,11 @@ struct PlaylistDetailView: View {
     }
     private func playlistMoreMenu(_ detail: PlaylistDetail) -> some View {
         Menu {
+                Button {
+                    showMerge = true
+                } label: {
+                    Label("合并歌单…", systemImage: "arrow.triangle.merge")
+                }
                 if let description = detail.description, !description.isEmpty {
                     Button { showFullDescription = true } label: {
                         Label("歌单简介", systemImage: "text.alignleft")
@@ -387,6 +393,15 @@ struct PlaylistDetailView: View {
                                      enabled: model.canDownloadAll, menuPresentation: true)
         } label: {
             PlaylistMoreLabel()
+        }
+        .sheet(isPresented: $showMerge) {
+            PlaylistMergeSheet(preselected: [
+                MergePlaylistCandidate(playlistID: playlistID,
+                                       name: detail.name,
+                                       kind: .platform(provider),
+                                       trackCount: detail.trackCount,
+                                       coverURL: detail.coverImgUrl)
+            ])
         }
         .sheet(isPresented: $showFullDescription) {
             ScenePreservingScrollView {
