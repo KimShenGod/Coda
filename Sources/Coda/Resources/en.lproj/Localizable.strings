@@ -685,6 +685,7 @@
 "当前账号没有播放权限（需会员、购买专辑或无版权）" = "This account cannot play it (membership, purchase or rights required)";
 "当前账号没有播放权限，需要会员" = "This account cannot play it; membership required";
 "找不到服务器（域名解析失败）" = "Server not found (DNS lookup failed)";
+"平台限流冷却中，稍后会自动恢复" = "The platform is rate-limiting requests; this recovers shortly";
 "播放接口响应异常（HTTP %lld）" = "Unexpected response from the playback service (HTTP %lld)";
 "播放接口返回了无法识别的数据" = "The playback service returned unrecognized data";
 "播放请求被拒绝（%lld）" = "The playback request was refused (%lld)";

@@ -81,11 +81,19 @@ extension ScriptPlatform: PlatformSearching, PlatformLikedSongs, PlatformRecentP
     func search(_ keyword: String, kind: SearchKind, limit: Int, offset: Int) async throws -> SearchPage {
         let key = PluginSearchGate.Key(keyword: keyword, kind: kind, limit: limit, offset: offset)
         if let cached = searchGate.cached(key) { return cached }
+        try throwIfRateLimited("search@1")
         let arguments: [JSONValue] = [.string(keyword), .number(Double(limit)), .number(Double(offset))]
         func page(_ member: String) async throws -> (JSONValue, Int?) {
             let ticket = MusicProviderContext.shared.ticket
             guard has("search@1", member) else { throw MusicProviderError.unsupported }
-            let value = try await runtime.invoke(source: source.id, capability: "search@1", member: member, arguments)
+            let value: JSONValue
+            do {
+                value = try await runtime.invoke(source: source.id, capability: "search@1", member: member, arguments)
+            } catch let error as PluginError {
+                noteFailure(error, capability: "search@1")
+                throw Self.mapped(error)
+            }
+            noteSuccess("search@1")
             await store.prepareCatalog()
             try MusicProviderContext.shared.check(ticket)
             return (value, value["total"]?.int)
@@ -96,6 +104,7 @@ extension ScriptPlatform: PlatformSearching, PlatformLikedSongs, PlatformRecentP
         await searchGate.acquire()
         defer { searchGate.release() }
         if let cached = searchGate.cached(key) { return cached }
+        try throwIfRateLimited("search@1")
         try Task.checkCancellation()
         let result: SearchPage
         switch kind {

@@ -6,14 +6,24 @@ import Testing
 @MainActor
 struct PanelRefreshTests {
     @Test func deduplicatesAndOnlyCachesSuccess() {
-        let gate = PanelRefreshGate()
+        let gate = PanelRefreshGate(failureBackoff: 120)
         let first = gate.begin(key: "account:cloud", lifetime: 300)!
         #expect(gate.begin(key: "account:cloud", lifetime: 300) == nil)
         gate.finish(first, success: false)
-        let retry = gate.begin(key: "account:cloud", lifetime: 300)!
+        // A failure backs off instead of being retried by the next panel loop.
+        #expect(gate.begin(key: "account:cloud", lifetime: 300) == nil)
+        let retry = gate.begin(key: "account:cloud", lifetime: 300, now: Date().addingTimeInterval(121))!
         gate.finish(retry, success: true)
         #expect(gate.begin(key: "account:cloud", lifetime: 300) == nil)
         #expect(gate.begin(key: "account:cloud", lifetime: 300, now: Date().addingTimeInterval(301)) != nil)
+    }
+
+    @Test func forcedRefreshBypassesFailureBackoff() {
+        let gate = PanelRefreshGate(failureBackoff: 120)
+        let first = gate.begin(key: "a", lifetime: 300)!
+        gate.finish(first, success: false)
+        #expect(gate.begin(key: "a", lifetime: 300) == nil)
+        #expect(gate.begin(key: "a", lifetime: 300, force: true) != nil)
     }
 
     @Test func forcedRefreshAndAccountChangeRejectEarlierResponses() {

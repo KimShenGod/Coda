@@ -69,19 +69,69 @@ final class ScriptPlatform: MusicPlatform {
         PlatformRegistry.refresh(self)
     }
 
+    // MARK: - Rate-limit backoff
+
+    private let rateLimitClock = ContinuousClock()
+    private var rateLimitedUntil: ContinuousClock.Instant?
+    private var rateLimitStrikes = 0
+
+    /// Capabilities that a search rate limit never holds back: playback,
+    /// lyrics, comments, sign-in and the user's own writes stay available
+    /// throughout a cooldown.
+    private static let rateLimitExemptPrefixes = [
+        "playback.", "lyrics@1", "coda.comments@1", "reports@1", "auth@1", "mutations@1",
+    ]
+
+    static func rateLimitExempt(_ capability: String) -> Bool {
+        rateLimitExemptPrefixes.contains { capability.hasPrefix($0) }
+    }
+
+    /// When the platform answered a rate limit, metadata calls stop reaching
+    /// it until the backoff ends. Apple Music's catalog search keeps refusing
+    /// for minutes once limited, and automatic panel refreshes were walking
+    /// straight back into it every time the plugin's short cooldown ended.
+    func throwIfRateLimited(_ capability: String) throws {
+        guard !Self.rateLimitExempt(capability), let until = rateLimitedUntil else { return }
+        guard rateLimitClock.now < until else {
+            rateLimitedUntil = nil
+            return
+        }
+        throw PluginError.host("rate-limited", String(localized: "平台限流冷却中，稍后会自动恢复"))
+    }
+
+    /// Records a rate-limit answer (60 s, doubling per consecutive answer,
+    /// capped at 10 minutes); other errors leave the backoff alone.
+    func noteFailure(_ error: PluginError, capability: String) {
+        guard !Self.rateLimitExempt(capability) else { return }
+        let text = (error.message + " " + error.code).lowercased()
+        guard ["限流", "429", "rate-limit", "too many"].contains(where: { text.contains($0) }) else { return }
+        rateLimitStrikes = min(rateLimitStrikes + 1, 5)
+        let seconds = min(60 << (rateLimitStrikes - 1), 600)
+        rateLimitedUntil = rateLimitClock.now.advanced(by: .seconds(seconds))
+    }
+
+    func noteSuccess(_ capability: String) {
+        guard !Self.rateLimitExempt(capability) else { return }
+        rateLimitStrikes = 0
+        rateLimitedUntil = nil
+    }
+
     // MARK: - Calling the plugin
 
     func has(_ capability: String, _ member: String) -> Bool { registration.has(capability, member) }
 
     func call(_ capability: String, _ member: String, _ arguments: JSONValue..., timeout: TimeInterval? = nil) async throws -> JSONValue {
         guard has(capability, member) else { throw MusicProviderError.unsupported }
+        try throwIfRateLimited(capability)
         if let sessionUpdate { await sessionUpdate.value }
         let value: JSONValue
         do {
             value = try await runtime.invoke(source: source.id, capability: capability, member: member, arguments, timeout: timeout)
         } catch let error as PluginError {
+            noteFailure(error, capability: capability)
             throw Self.mapped(error)
         }
+        noteSuccess(capability)
         // Results are registered in the catalog synchronously right after this
         // returns; wait for its background load instead of decoding it on the
         // main thread (a multi-MB JSON file, the cold-launch stall).
@@ -93,13 +143,16 @@ final class ScriptPlatform: MusicPlatform {
     func checked(_ capability: String, _ member: String, _ arguments: JSONValue...) async throws -> JSONValue {
         let ticket = MusicProviderContext.shared.ticket
         guard has(capability, member) else { throw MusicProviderError.unsupported }
+        try throwIfRateLimited(capability)
         if let sessionUpdate { await sessionUpdate.value }
         let value: JSONValue
         do {
             value = try await runtime.invoke(source: source.id, capability: capability, member: member, arguments)
         } catch let error as PluginError {
+            noteFailure(error, capability: capability)
             throw Self.mapped(error)
         }
+        noteSuccess(capability)
         await store.prepareCatalog()
         try MusicProviderContext.shared.check(ticket)
         return value
