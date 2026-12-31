@@ -236,6 +236,7 @@ struct AggregateLibrarySections: View {
     @AppStorage(LibraryPlaylistLayout.storageKey) private var layout = LibraryPlaylistLayout.merged
     @AppStorage(LibraryPlaylistDensity.storageKey) private var density = LibraryPlaylistDensity.regular
     @State private var isReordering = false
+    @State private var isReorderingLocal = false
     @State private var renaming: LibraryPlaylistEntry?
     @State private var renameText = ""
     @State private var removing: LibraryPlaylistEntry?
@@ -355,7 +356,7 @@ struct AggregateLibrarySections: View {
     private var playlistSection: some View {
         let entries = LibraryPlaylistOrder.apply(LibraryPlaylistOrder.decode(storedOrder), to: defaultEntries)
         return VStack(alignment: .leading, spacing: sectionSpacing) {
-            controls(count: entries.count)
+            controls(platformCount: entries.count, localCount: localStore.playlists.count)
                 .padding(.horizontal, inset)
             Group {
                 if layout == .byPlatform {
@@ -419,14 +420,28 @@ struct AggregateLibrarySections: View {
                 storedOrder = ordered.map { LibraryPlaylistOrder.encode($0.map(\.id)) } ?? ""
             }
         }
+        .sheet(isPresented: $isReorderingLocal) {
+            LocalPlaylistOrderSheet(playlists: localStore.playlists)
+        }
     }
 
     // MARK: - By platform
 
     /// One shelf per signed-in platform, keeping the user's order within each.
+    /// A platform whose playlists are hidden (globally, per platform, or one by
+    /// one) gets no shelf at all — not an empty header with 「暂无歌单」.
     private func platformShelves(_ entries: [LibraryPlaylistEntry]) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.section) {
-            ForEach(mode.providers) { provider in
+        let hidden = HiddenPlaylistStore.shared
+        let providers = mode.providers.filter { provider in
+            if hidden.hidesPlaylists(of: provider) { return false }
+            if entries.contains(where: { $0.provider == provider }) { return true }
+            if mode.loadingProviders.contains(provider) || mode.libraries[provider]?.error != nil { return true }
+            // Still loading or failed? Handled above. Otherwise only keep the
+            // shelf when the platform genuinely has no playlists to show yet.
+            return mode.allPlaylists(of: provider).isEmpty
+        }
+        return VStack(alignment: .leading, spacing: Theme.Spacing.section) {
+            ForEach(providers) { provider in
                 platformShelf(provider, entries: entries.filter { $0.provider == provider })
             }
         }
@@ -611,11 +626,11 @@ struct AggregateLibrarySections: View {
         mode.providers.filter { $0.supports(.playlistCreation) }
     }
 
-    private func controls(count: Int) -> some View {
+    private func controls(platformCount: Int, localCount: Int) -> some View {
         HStack(spacing: Theme.Spacing.small) {
-            sortMenu(count: count)
+            sortMenu(platformCount: platformCount, localCount: localCount)
 
-            Text("\(count) 个歌单")
+            Text("\(platformCount + localCount) 个歌单")
                 .font(Theme.Typography.secondary)
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
@@ -649,7 +664,7 @@ struct AggregateLibrarySections: View {
     }
 
     /// The order of the playlists, and whether they show as one grid or one shelf per platform.
-    private func sortMenu(count: Int) -> some View {
+    private func sortMenu(platformCount: Int, localCount: Int) -> some View {
         Menu {
             Picker("显示方式", selection: $layout) {
                 ForEach(LibraryPlaylistLayout.allCases) { option in
@@ -666,9 +681,15 @@ struct AggregateLibrarySections: View {
             .pickerStyle(.inline)
             Divider()
             Button { isReordering = true } label: {
-                Label("调整歌单顺序…", systemImage: "arrow.up.arrow.down")
+                Label("调整平台歌单顺序…", systemImage: "arrow.up.arrow.down")
             }
-            .disabled(count < 2)
+            .disabled(platformCount < 2)
+            if localCount > 0 {
+                Button { isReorderingLocal = true } label: {
+                    Label("调整自建歌单顺序…", systemImage: "arrow.up.arrow.down.circle")
+                }
+                .disabled(localCount < 2)
+            }
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: "arrow.up.arrow.down")
@@ -940,6 +961,72 @@ private struct LibraryPlaylistOrderSheet: View {
                     .lineLimit(1)
                 Text(showsPlatform ? "\(entry.provider.name) · \(String(localized: "\(entry.playlist.trackCount) 首歌曲"))"
                                    : String(localized: "\(entry.playlist.trackCount) 首歌曲"))
+                    .font(Theme.Typography.secondary)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            #if os(macOS)
+            Image(systemName: "line.3.horizontal")
+                .foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
+            #endif
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+
+/// Drag the user's own playlists into the order the library shows them in.
+private struct LocalPlaylistOrderSheet: View {
+    @State private var playlists: [LocalPlaylist]
+    @Environment(\.dismiss) private var dismiss
+
+    init(playlists: [LocalPlaylist]) {
+        _playlists = State(initialValue: playlists)
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(playlists) { row($0) }
+                        .onMove { playlists.move(fromOffsets: $0, toOffset: $1) }
+                } footer: {
+                    Text("拖动歌单调整在「自建歌单」中的顺序，新建的歌单会排在最前。")
+                }
+            }
+            #if os(iOS)
+            .environment(\.editMode, .constant(.active))
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .navigationTitle("调整自建歌单顺序")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") {
+                        LocalPlaylistStore.shared.reorder(playlists.map(\.id))
+                        dismiss()
+                    }
+                }
+            }
+        }
+        #if os(macOS)
+        .frame(minWidth: 420, minHeight: 480)
+        #endif
+    }
+
+    private func row(_ playlist: LocalPlaylist) -> some View {
+        HStack(spacing: Theme.Spacing.control) {
+            LocalPlaylistArtwork(tracks: playlist.tracks, size: 44, iconSize: 18,
+                                 cornerRadius: Theme.Radius.standard)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(playlist.name)
+                    .font(Theme.Typography.cardTitle)
+                    .lineLimit(1)
+                Text(String(localized: "\(playlist.tracks.count) 首歌曲"))
                     .font(Theme.Typography.secondary)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)

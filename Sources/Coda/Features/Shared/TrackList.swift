@@ -207,9 +207,15 @@ struct TrackRow: View {
             }
 
             VStack(alignment: .leading, spacing: denseRows ? Theme.Spacing.micro : Theme.Spacing.tight) {
-                songTitle
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                HStack(alignment: .center, spacing: 4) {
+                    songTitle
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    // A liked song wears a small red heart right beside its
+                    // title in every list, so a recommendation list can be
+                    // scanned without opening each track's player page.
+                    TrackTitleFavoriteMark(track: track)
+                }
                 HStack(spacing: Theme.Spacing.tight + 2) {
                     if showsPlatformMarks { PlatformMarkRow(providers: versions.map(\.provider), size: 14) }
                     if showsAlbumSubtitle, !track.album.name.isEmpty {
@@ -468,10 +474,6 @@ struct TrackRow: View {
             #else
             TrackDownloadButton(track: track, state: downloadState, isVisible: false)
             #endif
-            if showsLikeButton {
-                TrackRowFavoriteIcon(track: track)
-            }
-
             if let chartRank {
                 ZStack(alignment: .center) {
                     if isCurrent {
@@ -637,22 +639,21 @@ struct TrackRow: View {
     }
 }
 
-/// Observes `AccountStore` only for rows that actually display the favorite icon,
-/// so shelves with `showsLikeButton == false` never rebuild on library refreshes.
-private struct TrackRowFavoriteIcon: View {
+/// The small red heart beside a liked song's title in song lists.
+///
+/// Kept as its own view so only the mark observes `AccountStore`: liking or
+/// unliking a song refreshes the marks without rebuilding every row's body.
+private struct TrackTitleFavoriteMark: View {
     let track: Track
     @EnvironmentObject private var account: AccountStore
 
     var body: some View {
-        if account.provider(for: track).supportsFavoriteChanges {
-            let liked = account.isLiked(track.id)
-            PlayerFavoriteIcon(liked: liked, size: 16, tint: Theme.accent)
-                .frame(width: 24, height: 24)
-                .opacity(liked ? 1 : 0)
+        if account.provider(for: track).supportsFavoriteChanges, account.isLiked(track.id) {
+            Image(systemName: "heart.fill")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Theme.accent)
                 .allowsHitTesting(false)
-                .accessibilityElement(children: .ignore)
                 .accessibilityLabel("已收藏")
-                .accessibilityHidden(!liked)
         }
     }
 }

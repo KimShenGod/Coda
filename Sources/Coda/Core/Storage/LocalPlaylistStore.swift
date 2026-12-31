@@ -79,6 +79,22 @@ final class LocalPlaylistStore: ObservableObject {
         save()
     }
 
+    /// Applies the drag order from the library's reorder sheet. The array order
+    /// is persisted with the playlist file itself; any id omitted from `ids`
+    /// keeps its relative order after the named ones.
+    func reorder(_ ids: [Int]) {
+        guard ids.count > 1 else { return }
+        let rank = Dictionary(ids.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        let sorted = playlists.enumerated().sorted { lhs, rhs in
+            let left = rank[lhs.element.id] ?? Int.max
+            let right = rank[rhs.element.id] ?? Int.max
+            return left != right ? left < right : lhs.offset < rhs.offset
+        }.map(\.element)
+        guard sorted.map(\.id) != playlists.map(\.id) else { return }
+        playlists = sorted
+        save()
+    }
+
     func delete(id: Int) {
         playlists.removeAll { $0.id == id }
         save()
