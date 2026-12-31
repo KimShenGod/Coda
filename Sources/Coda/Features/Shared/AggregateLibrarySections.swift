@@ -510,7 +510,8 @@ struct AggregateLibrarySections: View {
     }
 
     private func canDelete(_ entry: LibraryPlaylistEntry) -> Bool {
-        isOwn(entry) && !isLiked(entry) && entry.provider.supports(.playlistDeletion)
+        isOwn(entry) && !isLiked(entry) && !PlatformCatalogStore.isSystemPlaylist(entry.playlist.id)
+            && entry.provider.supports(.playlistDeletion)
     }
 
     private func canUnsubscribe(_ entry: LibraryPlaylistEntry) -> Bool {

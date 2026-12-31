@@ -389,7 +389,8 @@ struct SidebarView: View {
                 }
             }
             Divider()
-            if aggregateMode.isCreated(playlist, on: provider), provider.supports(.playlistDeletion), !playlist.isLikedSongsList {
+            if aggregateMode.isCreated(playlist, on: provider), provider.supports(.playlistDeletion), !playlist.isLikedSongsList,
+               !PlatformCatalogStore.isSystemPlaylist(playlist.id) {
                 Button("删除歌单", role: .destructive) {
                     Task {
                         do {

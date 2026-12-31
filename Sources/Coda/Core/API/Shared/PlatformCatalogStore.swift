@@ -64,6 +64,15 @@ final class PlatformCatalogStore {
         let number = digest.prefix(7).reduce(UInt64(0)) { ($0 << 8) | UInt64($1) }
         return -Int(number + 1)
     }
+
+    /// Lists a platform creates with every account and never lets the user
+    /// delete. Kugou's 「默认收藏」 (handle `1`, Coda id -10773929894322138) is
+    /// one: the delete call reports success but the list survives every refresh.
+    nonisolated static func isSystemPlaylist(_ id: Int) -> Bool {
+        id == kugouDefaultFavoritesID
+    }
+
+    private nonisolated static let kugouDefaultFavoritesID = identifier(provider: .kugou, kind: "playlist", value: "1")
     var provider: MusicProvider { MusicProviderContext.shared.current }
     private func source(_ source: ProviderSongSource) -> MusicProvider { MusicProvider(rawValue: source.rawValue) ?? .netease }
     /// The platform that issued an ID. NetEase IDs are positive; the others are hashed

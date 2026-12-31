@@ -509,6 +509,9 @@ extension ScriptPlatform: PlatformFavorites, PlatformPlaylistEditing, PlatformPl
     }
 
     func deletePlaylist(id: Int) async throws {
+        // Kugou's 「默认收藏」 answers "ok" to a delete request and then keeps
+        // listing the playlist; refuse it here instead of pretending it worked.
+        guard !PlatformCatalogStore.isSystemPlaylist(id) else { throw MusicProviderError.systemPlaylist }
         let item = try catalogPlaylist(id)
         _ = try await checked("mutations@1", "deletePlaylist", PluginModels.json(item))
         store.catalog.pendingCreated?[item.id] = nil

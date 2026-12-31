@@ -110,6 +110,10 @@ struct PlaylistDetailView: View {
         isLikedList || (displayedDetail?.specialType == 5 && isOwnPlaylist)
     }
 
+    /// Platform built-ins such as Kugou's 「默认收藏」 cannot be deleted even
+    /// though the platform reports the delete call as successful.
+    private var isSystemPlaylist: Bool { PlatformCatalogStore.isSystemPlaylist(playlistID) }
+
     private var isCompact: Bool { phoneLayout.isEnabled }
     private var isOffline: Bool { downloads.network.isKnown && !downloads.network.connected }
 
@@ -175,7 +179,7 @@ struct PlaylistDetailView: View {
     }
 
     private func deletePlaylist() {
-        guard !isDeleting, isOwnPlaylist, !isLikedPlaylist else { return }
+        guard !isDeleting, isOwnPlaylist, !isLikedPlaylist, !isSystemPlaylist else { return }
         isDeleting = true
         Task {
             defer { isDeleting = false }
@@ -376,7 +380,7 @@ struct PlaylistDetailView: View {
                 }
                 .disabled(isRenaming || isDeleting)
             }
-            if isOwnPlaylist, !isLikedPlaylist, provider.supports(.playlistDeletion) {
+            if isOwnPlaylist, !isLikedPlaylist, !isSystemPlaylist, provider.supports(.playlistDeletion) {
                 Button("删除歌单", role: .destructive) { confirmDelete = true }
                     .disabled(isDeleting)
             }
