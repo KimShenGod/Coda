@@ -820,3 +820,24 @@
 "已开启" = "On";
 "已关闭" = "Off";
 "需要处理" = "Needs Attention";
+
+/* Batch source locking */
+"批量固定" = "Pin in Batch";
+"遍历歌单中的歌曲，比对官方、其他平台与自定义源的实际音质，并固定各自的最佳流源。" = "Scan every song in your playlists, compare the actual quality across official sources, other platforms and custom sources, then pin the best stream for each song.";
+"歌单范围" = "Playlists";
+"全部歌单" = "All playlists";
+"仅自建歌单" = "Local playlists only";
+"仅平台歌单" = "Platform playlists only";
+"抉择策略" = "Strategy";
+"稳定优先" = "Prefer stability";
+"极限音质优先" = "Prefer highest quality";
+"已有固定" = "Existing pins";
+"跳过已固定" = "Skip pinned songs";
+"覆盖并升级" = "Overwrite and upgrade";
+"包含其他官方平台" = "Include other platforms";
+"包含自定义源" = "Include custom sources";
+"已处理 %lld / %lld · 已固定 %lld 首" = "Processed %1$lld / %2$lld · pinned %3$lld";
+"停止批量固定" = "Stop batch pinning";
+"批量固定最佳音源" = "Pin Best Source for All Songs";
+"完成：固定 %lld 首，跳过已固定 %lld 首，无可用音源 %lld 首。" = "Done: pinned %1$lld, skipped %2$lld already pinned, %3$lld with no usable source.";
+"已下载的本地文件不参与固定。大歌单比对可能耗时较久，可随时停止并保留已固定的部分。固定后歌曲不再自动切换音源；若自定义源脚本失效，可在「音源优选」解除固定。" = "Downloaded local files are not pinned. Large playlists can take a while to scan; you can stop at any time and keep the pins already saved. Pinned songs no longer switch sources automatically; if a custom script stops working, unlock the song in Best Source.";

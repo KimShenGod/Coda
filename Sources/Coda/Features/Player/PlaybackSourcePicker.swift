@@ -558,18 +558,9 @@ struct PlaybackSourcePicker: View {
         return result?.0
     }
 
-    /// Orders the tiers for "best". Master, effect and surround share the top
-    /// rank; among them the master stereo file wins, or the surround mix when
-    /// spatial audio is preferred.
+    /// Orders the tiers for "best" with the same rule the batch lock service uses.
     private func preference(_ quality: AudioQuality) -> Int {
-        let top: Int
-        switch quality {
-        case .sky: top = settings.preferSpatialAudio ? 3 : 0
-        case .jymaster: top = 2
-        case .jyeffect: top = 1
-        default: top = 0
-        }
-        return DownloadSourceSearch.rank(quality) * 10 + top
+        SongSourceQualityRanking.preference(quality, preferSpatialAudio: settings.preferSpatialAudio)
     }
 
     private var bestPin: CustomSourcePin? {

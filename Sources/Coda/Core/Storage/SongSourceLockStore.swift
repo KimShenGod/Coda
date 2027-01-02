@@ -119,19 +119,37 @@ final class SongSourceLockStore: ObservableObject {
 
     @discardableResult
     func lock(_ track: Track, to source: LockedSongSource) -> SongSourceLockEntry {
-        let key = SongSourceKey(track: track)
-        let entry = SongSourceLockEntry(
-            key: key,
+        let entry = makeEntry(track: track, source: source)
+        entries.removeAll { $0.key == entry.key }
+        entries.insert(entry, at: 0)
+        save()
+        return entry
+    }
+
+    /// Locks a whole batch of songs, writing the file once at the end.
+    @discardableResult
+    func lockAll(_ items: [(Track, LockedSongSource)]) -> [SongSourceLockEntry] {
+        guard !items.isEmpty else { return [] }
+        var created: [SongSourceLockEntry] = []
+        for (track, source) in items {
+            let entry = makeEntry(track: track, source: source)
+            entries.removeAll { $0.key == entry.key }
+            entries.insert(entry, at: 0)
+            created.append(entry)
+        }
+        save()
+        return created
+    }
+
+    private func makeEntry(track: Track, source: LockedSongSource) -> SongSourceLockEntry {
+        SongSourceLockEntry(
+            key: SongSourceKey(track: track),
             title: track.name,
             artist: track.artists.map(\.name).filter { !$0.isEmpty }.joined(separator: "、"),
             source: source,
             sourceLabel: source.displayName(for: track),
             createdAt: Date()
         )
-        entries.removeAll { $0.key == key }
-        entries.insert(entry, at: 0)
-        save()
-        return entry
     }
 
     func unlock(_ track: Track) {
