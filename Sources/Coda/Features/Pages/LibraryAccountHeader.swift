@@ -55,14 +55,26 @@ struct LibraryAccountHeader: View {
     /// The avatar's side, which is also the right column's height: the platform
     /// line sits on the avatar's top edge and the shortcuts on its bottom edge.
     static var height: CGFloat { 100 }
-    /// From this width on, every account's avatar is laid out side by side.
+    /// From this width on, accounts' avatars are laid out side by side.
     private static let wideWidth: CGFloat = 600
+    /// The stack never takes more than this, however many accounts are signed in.
+    private static let maxAvatarStackWidth: CGFloat = 260
+    /// Room always kept for the platform marks, nickname and shortcuts on the right.
+    private static let minInfoWidth: CGFloat = 240
+    /// Above this many platforms the marks collapse into a "+N" suffix.
+    private static let maxPlatformMarks = 8
 
     private var isWide: Bool { width >= Self.wideWidth }
+    private var avatarStackWidth: CGFloat {
+        guard isWide else { return Self.height }
+        let room = width - Self.minInfoWidth - Theme.Spacing.component
+        return min(Self.maxAvatarStackWidth, max(Self.height, room))
+    }
 
     var body: some View {
         HStack(alignment: .center, spacing: Theme.Spacing.component) {
-            LibraryAvatarStack(entries: entries, side: Self.height, fansOut: isWide)
+            LibraryAvatarStack(entries: entries, side: Self.height, fansOut: isWide,
+                               maxWidth: avatarStackWidth)
             VStack(alignment: .leading, spacing: 0) {
                 platformLine
                 Spacer(minLength: 2)
@@ -70,7 +82,7 @@ struct LibraryAccountHeader: View {
                 Spacer(minLength: 2)
                 shortcuts
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         }
         .frame(height: Self.height)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -81,7 +93,11 @@ struct LibraryAccountHeader: View {
         Group {
             if entries.count > 1 {
                 HStack(spacing: 6) {
-                    ForEach(entries) { PlatformMark(provider: $0.provider, size: 16) }
+                    ForEach(entries.prefix(Self.maxPlatformMarks)) { PlatformMark(provider: $0.provider, size: 16) }
+                    if entries.count > Self.maxPlatformMarks {
+                        Text("+\(entries.count - Self.maxPlatformMarks)")
+                            .font(.system(size: 12, weight: .medium))
+                    }
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(entries.map(\.provider.name).joined(separator: "、"))
@@ -309,28 +325,40 @@ extension View {
     }
 }
 
-/// Every signed-in account's avatar, the first one in front. Wide, they all sit
-/// side by side; narrow, at most two peek out from behind the first. Shown only:
-/// the stack takes no taps.
+/// Every signed-in account's avatar, the first one in front. Wide, they fan out
+/// within `maxWidth` and the leftover accounts collapse into a "+N" badge; narrow,
+/// at most two peek out from behind the first. Shown only: the stack takes no taps.
 private struct LibraryAvatarStack: View {
     typealias Entry = LibraryAccountEntry
 
     let entries: [Entry]
     let side: CGFloat
     let fansOut: Bool
+    /// Hard cap on the stack's width, so many accounts never squeeze the info column.
+    let maxWidth: CGFloat
 
-    private var step: CGFloat { fansOut ? side * 0.4 : 14 }
-    private var shownBehind: Int { min(max(entries.count - 1, 0), fansOut ? entries.count : 2) }
+    private var step: CGFloat { fansOut ? side * 0.36 : 14 }
+
+    /// Slots for avatars; on wide layouts a slot is reserved for "+N" when needed.
+    private var visibleAvatars: Int {
+        guard !entries.isEmpty else { return 0 }
+        if !fansOut { return min(entries.count, 3) }
+        let capacity = max(1, Int((maxWidth - side) / step) + 1)
+        return min(entries.count, max(1, capacity - (entries.count > capacity ? 1 : 0)))
+    }
+    private var overflow: Int { fansOut ? max(0, entries.count - visibleAvatars) : 0 }
+    private var extraSlots: Int { max(0, visibleAvatars - 1) + (overflow > 0 ? 1 : 0) }
 
     var body: some View {
-        let behind = shownBehind
+        let behind = visibleAvatars
+        let extra = extraSlots
         ZStack(alignment: .leading) {
             if entries.isEmpty {
                 placeholder
                     .frame(width: side, height: side)
                     .clipShape(Circle())
             }
-            ForEach(Array(entries.prefix(behind + 1).enumerated()), id: \.element.id) { depth, entry in
+            ForEach(Array(entries.prefix(behind).enumerated()), id: \.element.id) { depth, entry in
                 avatar(entry)
                     .frame(width: side, height: side)
                     .clipShape(Circle())
@@ -340,8 +368,16 @@ private struct LibraryAvatarStack: View {
                     .opacity(fansOut || depth == 0 ? 1 : 0.75 - Double(depth) * 0.15)
                     .zIndex(Double(entries.count - depth))
             }
+            if overflow > 0 {
+                overflowBadge
+                    .frame(width: side, height: side)
+                    .clipShape(Circle())
+                    .overlay(Circle().strokeBorder(.background, lineWidth: 2))
+                    .offset(x: CGFloat(behind) * step)
+                    .zIndex(Double(entries.count - behind))
+            }
         }
-        .frame(width: side + CGFloat(behind) * step, height: side, alignment: .leading)
+        .frame(width: side + CGFloat(extra) * step, height: side, alignment: .leading)
         .animation(.spring(response: 0.38, dampingFraction: 0.82), value: fansOut)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(entries.isEmpty ? String(localized: "未登录") : entries.map(\.nickname).joined(separator: "、"))
@@ -357,6 +393,15 @@ private struct LibraryAvatarStack: View {
             Rectangle().fill(.quaternary)
             Image(systemName: "person.fill")
                 .font(.system(size: side * 0.4))
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var overflowBadge: some View {
+        ZStack {
+            Rectangle().fill(.quaternary)
+            Text("+\(overflow)")
+                .font(.system(size: side * 0.26, weight: .semibold))
                 .foregroundStyle(.secondary)
         }
     }

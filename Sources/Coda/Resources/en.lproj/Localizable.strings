@@ -841,3 +841,6 @@
 "批量固定最佳音源" = "Pin Best Source for All Songs";
 "完成：固定 %lld 首，跳过已固定 %lld 首，无可用音源 %lld 首。" = "Done: pinned %1$lld, skipped %2$lld already pinned, %3$lld with no usable source.";
 "已下载的本地文件不参与固定。大歌单比对可能耗时较久，可随时停止并保留已固定的部分。固定后歌曲不再自动切换音源；若自定义源脚本失效，可在「音源优选」解除固定。" = "Downloaded local files are not pinned. Large playlists can take a while to scan; you can stop at any time and keep the pins already saved. Pinned songs no longer switch sources automatically; if a custom script stops working, unlock the song in Best Source.";
+
+/* Library header / landscape Cover Flow */
+"自建歌单" = "Local Playlists";

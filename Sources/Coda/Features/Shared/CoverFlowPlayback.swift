@@ -56,6 +56,16 @@ final class CoverFlowPlayback: ObservableObject {
 
     /// The saved copy, or the first page, is enough to start with.
     private func playPlaylist(_ id: Int, name: String) async throws {
+        if LocalPlaylistStore.isLocalID(id) {
+            let tracks = LocalPlaylistStore.shared.tracks(in: id)
+            guard !tracks.isEmpty else {
+                ToastCenter.shared.show(String(localized: "歌单暂无歌曲"))
+                return
+            }
+            PlayerService.shared.play(tracks: tracks, source: .playlist(id),
+                                      context: .playlist(id: id, name: name))
+            return
+        }
         let content = PlaylistContent(playlistID: id)
         var finished = false
         Task {

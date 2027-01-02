@@ -214,6 +214,7 @@ struct CoverFlowOverlay: View {
     @ObservedObject private var collectionsPage = CollectionsPage.shared
     @ObservedObject private var collections = AggregateCollections.shared
     @ObservedObject private var mode = AggregateMode.shared
+    @ObservedObject private var localStore = LocalPlaylistStore.shared
     @EnvironmentObject private var account: AccountStore
     @Environment(\.openDestination) private var openDestination
     @AppStorage(LibraryPlaylistOrder.storageKey) private var storedPlaylistOrder = ""
@@ -698,19 +699,43 @@ struct CoverFlowOverlay: View {
 
     private func items(of page: Page) -> [CoverFlowItem] {
         switch page {
-        case .playlists: return playlists.map { entry in
-            CoverFlowItem(id: entry.id, cover: entry.playlist.coverURL,
-                          playlistID: entry.playlist.id, title: entry.playlist.name,
-                          subtitle: "\(entry.provider.name) · \(String(localized: "\(entry.playlist.trackCount) 首歌"))",
-                          providers: [entry.provider],
-                          target: .playlist(entry.playlist.id, name: entry.playlist.name))
-        }
+        case .playlists: return playlistItems
         case .albums: return collectionsPage.tab == .albums ? collectionsPage.flowItems(collections.albums) : []
         case .songs(let destination): return center.cards(of: destination)
         }
     }
 
-    /// The lists of 音乐库, matching `AggregateLibrarySections` and the user's custom order.
+    /// 自建歌单 leads, then the platforms' lists, matching `AggregateLibrarySections`
+    /// (where the local section sits above the platform playlists).
+    private var playlistItems: [CoverFlowItem] {
+        let songCount = { (count: Int) in String(localized: "\(count) 首歌") }
+        let local = localStore.playlists.map { playlist in
+            CoverFlowItem(id: "local:\(playlist.id)", cover: Self.localCover(of: playlist),
+                          playlistID: nil, title: playlist.name,
+                          subtitle: "\(String(localized: "自建歌单")) · \(songCount(playlist.tracks.count))",
+                          providers: [],
+                          target: .playlist(playlist.id, name: playlist.name))
+        }
+        let platform = playlists.map { entry in
+            CoverFlowItem(id: entry.id, cover: entry.playlist.coverURL,
+                          playlistID: entry.playlist.id, title: entry.playlist.name,
+                          subtitle: "\(entry.provider.name) · \(songCount(entry.playlist.trackCount))",
+                          providers: [entry.provider],
+                          target: .playlist(entry.playlist.id, name: entry.playlist.name))
+        }
+        return local + platform
+    }
+
+    /// A local playlist has no catalog cover; reuse the first track's artwork.
+    private static func localCover(of playlist: LocalPlaylist) -> String? {
+        for track in playlist.tracks {
+            if let pic = track.album.picUrl, !pic.isEmpty { return pic }
+            if let url = track.platformSong?.coverURL { return url.absoluteString }
+        }
+        return nil
+    }
+
+    /// The platform lists of 音乐库, matching `AggregateLibrarySections` and the user's custom order.
     private var playlists: [LibraryPlaylistEntry] {
         let all = mode.providers.flatMap { provider in
             let likedID = provider == account.provider ? account.likedSongsPlaylist?.id : nil
