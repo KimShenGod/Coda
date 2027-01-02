@@ -262,6 +262,9 @@ final class PlayerService: ObservableObject {
     private var lyricsRevision: UInt = 0
     private var lyricsHaveWordTiming = false
     private var lyricsSettingsObservation: AnyCancellable?
+    #if os(iOS)
+    private var carLyricObservation: AnyCancellable?
+    #endif
     @Published private(set) var lyricsLoadFailed = false
     @Published private(set) var lyricsSource: LyricsSource = .automatic
     @Published private(set) var resolvedLyricsSource: LyricsSource?
@@ -492,6 +495,20 @@ final class PlayerService: ObservableObject {
             }
 
         NowPlayingManager.shared.attach(to: self)
+        #if os(iOS)
+        // Car Bluetooth / lock-screen lyrics: mirror the highlighted line into
+        // system Now Playing metadata. updateCarLyric deduplicates by text.
+        carLyricObservation = lyricsCursor.$activeIndex.sink { [weak self] index in
+            guard let self, let index,
+                  let lines = self.lyrics?.synchronizedLines,
+                  lines.indices.contains(index) else {
+                NowPlayingManager.shared.updateCarLyric(nil)
+                return
+            }
+            let text = lines[index].text.trimmingCharacters(in: .whitespacesAndNewlines)
+            NowPlayingManager.shared.updateCarLyric(text.isEmpty ? nil : text)
+        }
+        #endif
         networkObservation = DownloadManager.shared.$network.removeDuplicates().sink { [weak self] network in
             self?.networkState = network
         }

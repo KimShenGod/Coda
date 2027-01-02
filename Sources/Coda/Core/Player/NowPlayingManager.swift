@@ -11,12 +11,28 @@ final class NowPlayingManager {
     private var artworkTask: Task<Void, Never>?
     private var playbackStateCancellables: Set<AnyCancellable> = []
     private var info: [String: Any] = [:]
+    #if os(iOS)
+    private var baseTitle = ""
+    private var baseAlbumTitle = ""
+    private var currentLyricLine: String?
+    #endif
 
     private init() {}
 
     func attach(to player: PlayerService) {
         self.player = player
         playbackStateCancellables.removeAll()
+        #if os(iOS)
+        let settings = SettingsManager.shared
+        settings.$carBluetoothLyrics
+            .removeDuplicates()
+            .sink { [weak self] _ in self?.refreshCarLyric() }
+            .store(in: &playbackStateCancellables)
+        settings.$carBluetoothLyricField
+            .removeDuplicates()
+            .sink { [weak self] _ in self?.refreshCarLyric() }
+            .store(in: &playbackStateCancellables)
+        #endif
         let center = MPRemoteCommandCenter.shared()
 
         center.playCommand.addTarget { [weak player] _ in
@@ -135,6 +151,11 @@ final class NowPlayingManager {
     }
 
     func updateMetadata(for track: Track, duration: TimeInterval) {
+        #if os(iOS)
+        baseTitle = track.name
+        baseAlbumTitle = track.album.name
+        currentLyricLine = nil
+        #endif
         info = [
             MPMediaItemPropertyTitle: track.name,
             MPMediaItemPropertyArtist: track.artistNames,
@@ -146,6 +167,9 @@ final class NowPlayingManager {
             // complete now-playing app (best-effort hardening for #36/#40).
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
         ]
+        #if os(iOS)
+        applyCarLyricToInfo()
+        #endif
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         MPNowPlayingInfoCenter.default().playbackState = .playing
         refreshLikeState()
@@ -174,9 +198,41 @@ final class NowPlayingManager {
         MPNowPlayingInfoCenter.default().playbackState = rate > 0 ? .playing : .paused
     }
 
+    #if os(iOS)
+    /// Mirror the currently highlighted lyric line into system Now Playing
+    /// metadata so a Bluetooth car head unit can show it. `nil` restores the
+    /// real song title. `updateElapsed` reuses `info`, so the replacement stays
+    /// in place between lyric lines.
+    func updateCarLyric(_ line: String?) {
+        guard currentLyricLine != line else { return }
+        currentLyricLine = line
+        refreshCarLyric()
+    }
+
+    private func refreshCarLyric() {
+        guard !info.isEmpty else { return }
+        applyCarLyricToInfo()
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    }
+
+    private func applyCarLyricToInfo() {
+        let settings = SettingsManager.shared
+        let enabled = settings.carBluetoothLyrics
+        let titleLine = enabled && settings.carBluetoothLyricField == .title ? currentLyricLine : nil
+        let albumLine = enabled && settings.carBluetoothLyricField == .albumTitle ? currentLyricLine : nil
+        info[MPMediaItemPropertyTitle] = titleLine ?? baseTitle
+        info[MPMediaItemPropertyAlbumTitle] = albumLine ?? baseAlbumTitle
+    }
+    #endif
+
     func clear() {
         artworkTask?.cancel()
         artworkTask = nil
+        #if os(iOS)
+        baseTitle = ""
+        baseAlbumTitle = ""
+        currentLyricLine = nil
+        #endif
         info = [:]
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         MPNowPlayingInfoCenter.default().playbackState = .stopped

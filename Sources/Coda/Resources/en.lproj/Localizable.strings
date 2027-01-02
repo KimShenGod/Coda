@@ -844,3 +844,11 @@
 
 /* Library header / landscape Cover Flow */
 "自建歌单" = "Local Playlists";
+
+/* Car Bluetooth / lock-screen lyrics */
+"车载蓝牙歌词" = "Car Bluetooth Lyrics";
+"把当前歌词行写入系统播放信息，供支持蓝牙歌词的车机显示；开启后锁屏与控制中心将显示歌词而非歌名" = "Write the current lyric line into system Now Playing metadata for car head units that support Bluetooth lyrics; the lock screen and Control Center will show lyrics instead of the song title";
+"歌词显示位置" = "Lyric Field";
+"标题（歌名位置）" = "Title (song title slot)";
+"副标题（专辑位置）" = "Subtitle (album slot)";
+"若车机不显示歌词，可切换「标题 / 副标题」后在同一首歌上重试；部分车机需手机锁屏或后台播放才刷新歌词。" = "If your head unit shows no lyrics, switch between Title and Subtitle and retry on the same song; some head units only refresh lyrics while the phone is locked or playing in the background.";

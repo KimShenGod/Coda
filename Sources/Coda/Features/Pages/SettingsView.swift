@@ -255,6 +255,18 @@ private struct GeneralSettingsPage: View {
                 }
                 lyricsFontSizeRow
             }
+            Section {
+                toggle("车载蓝牙歌词", detail: "把当前歌词行写入系统播放信息，供支持蓝牙歌词的车机显示；开启后锁屏与控制中心将显示歌词而非歌名", isOn: $settings.carBluetoothLyrics)
+                if settings.carBluetoothLyrics {
+                    Picker("歌词显示位置", selection: $settings.carBluetoothLyricField) {
+                        ForEach(CarBluetoothLyricField.allCases) { field in
+                            Text(field.displayName).tag(field)
+                        }
+                    }
+                }
+            } footer: {
+                Text("若车机不显示歌词，可切换「标题 / 副标题」后在同一首歌上重试；部分车机需手机锁屏或后台播放才刷新歌词。")
+            }
             if UIDevice.current.userInterfaceIdiom == .phone {
                 Section {
                     toggle("动态封面", detail: "用歌名、歌手与专辑名在 Apple Music 网页匹配动态封面，在播放页大封面中全屏显示", isOn: $settings.motionCoverEnabled)

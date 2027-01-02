@@ -113,6 +113,26 @@ enum LyricsAnnotation: String, CaseIterable, Identifiable {
     }
 }
 
+#if os(iOS)
+/// The Now Playing metadata field used to carry the current lyric line to a
+/// Bluetooth car head unit. iOS has no dedicated lyrics field; mainstream music
+/// apps put it in one of these two fields, and head units differ on which one
+/// they read.
+enum CarBluetoothLyricField: String, CaseIterable, Identifiable {
+    case title
+    case albumTitle
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .title: return String(localized: "标题（歌名位置）")
+        case .albumTitle: return String(localized: "副标题（专辑位置）")
+        }
+    }
+}
+#endif
+
 /// Where playback looks for a stream once nothing local plays.
 enum PlaybackSourceMode: String, CaseIterable, Identifiable, Sendable {
     /// The platforms' own interfaces and the custom sources, asked at once.
@@ -241,6 +261,8 @@ final class SettingsManager: ObservableObject {
         static let mixWithOtherApps = "settings.mixWithOtherApps"
         static let shakeToRotate = "settings.shakeToRotate"
         static let fusedBottomBar = "settings.fusedBottomBar"
+        static let carBluetoothLyrics = "settings.carBluetoothLyrics"
+        static let carBluetoothLyricField = "settings.carBluetoothLyricField"
         #endif
         static let lyricsFontSize = "settings.lyricsFontSize"
         static let desktopLyricsCentered = "settings.desktopLyricsCentered"
@@ -479,6 +501,18 @@ final class SettingsManager: ObservableObject {
     @Published var fusedBottomBarEnabled: Bool {
         didSet { RunLog.setting("融合底部播放条", oldValue, fusedBottomBarEnabled); UserDefaults.standard.set(fusedBottomBarEnabled, forKey: Keys.fusedBottomBar) }
     }
+
+    /// Put the current lyric line into system Now Playing metadata so a
+    /// Bluetooth car head unit can display it. Off by default because the
+    /// field replaces the song title on the lock screen and in CarPlay.
+    @Published var carBluetoothLyrics: Bool {
+        didSet { RunLog.setting("车载蓝牙歌词", oldValue, carBluetoothLyrics); UserDefaults.standard.set(carBluetoothLyrics, forKey: Keys.carBluetoothLyrics) }
+    }
+
+    /// Which Now Playing field carries the lyric line; head units differ.
+    @Published var carBluetoothLyricField: CarBluetoothLyricField {
+        didSet { RunLog.setting("车载蓝牙歌词位置", oldValue.displayName, carBluetoothLyricField.displayName); UserDefaults.standard.set(carBluetoothLyricField.rawValue, forKey: Keys.carBluetoothLyricField) }
+    }
     #endif
 
     /// Base font size in points for the now-playing lyrics column.
@@ -575,6 +609,9 @@ final class SettingsManager: ObservableObject {
         motionCoverEnabled = defaults.bool(forKey: Keys.motionCover)
         shakeToRotate = defaults.bool(forKey: Keys.shakeToRotate)
         fusedBottomBarEnabled = defaults.object(forKey: Keys.fusedBottomBar) as? Bool ?? true
+        carBluetoothLyrics = defaults.object(forKey: Keys.carBluetoothLyrics) as? Bool ?? false
+        carBluetoothLyricField = defaults.string(forKey: Keys.carBluetoothLyricField)
+            .flatMap(CarBluetoothLyricField.init) ?? .title
         #endif
         let storedLyricsFontSize = defaults.object(forKey: Keys.lyricsFontSize) as? Double
             ?? Double(Self.defaultLyricsFontSize)
